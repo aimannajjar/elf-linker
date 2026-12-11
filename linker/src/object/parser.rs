@@ -1,0 +1,137 @@
+use std::{
+    fs::File,
+    io::{BufRead, BufReader, Read},
+    num::ParseIntError,
+    str::FromStr,
+};
+
+use crate::object::{
+    ObjectHeader,
+    segment::{Segment, SegmentFlags, SegmentFlagsError},
+};
+
+pub struct ObjectParser {
+    reader: BufReader<File>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ParseError {
+    #[error("reached end of file unexpectedly")]
+    IOError(#[from] std::io::Error),
+
+    #[error("invalid magic header")]
+    InvalidMagic,
+
+    #[error("invalid segment count number")]
+    InvalidSegmentCount(ReadNumberError),
+
+    #[error("invalid symbols count number")]
+    InvalidSymbolCount(ReadNumberError),
+
+    #[error("invalid relocations count number")]
+    InvalidRelocationCount(ReadNumberError),
+
+    #[error("invalid section name")]
+    InvalidSectionName,
+
+    #[error("invalid section length")]
+    InvalidSectionLength,
+
+    #[error("invalid section start address")]
+    InvalidSectionStart,
+
+    #[error("invalid section flags")]
+    InvalidSectionFlags,
+
+    #[error("invalid string")]
+    StringError(#[from] std::str::Utf8Error),
+
+    #[error("invalid number")]
+    InvalidNumber(#[from] ParseIntError),
+
+    #[error("invalid segment flags")]
+    InvalidSegmentFlags(#[from] SegmentFlagsError),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ReadNumberError {
+    #[error("invalid string")]
+    StringError(#[from] std::str::Utf8Error),
+
+    #[error("invalid number")]
+    InvalidNumber(#[from] ParseIntError),
+
+    #[error("invalid number")]
+    IOError(#[from] std::io::Error),
+}
+
+impl ObjectParser {
+    pub fn new(file: File) -> Self {
+        ObjectParser {
+            reader: BufReader::new(file),
+        }
+    }
+
+    fn read_ascii_number(&mut self) -> Result<usize, ReadNumberError> {
+        let mut count = [0u8; 2];
+        self.reader.read_exact(&mut count)?;
+        let _s = str::from_utf8(&count)?;
+        str::from_utf8(&count)?
+            .trim()
+            .parse::<usize>()
+            .map_err(|e| ReadNumberError::InvalidNumber(e))
+    }
+
+    pub(crate) fn read_segment(&mut self) -> Result<Segment, ParseError> {
+        let mut line = String::new();
+        self.reader.read_line(&mut line)?;
+
+        let mut split = line.split_whitespace();
+        let name = split.next().ok_or(ParseError::InvalidSectionName)?;
+        let len = split.next().ok_or(ParseError::InvalidSectionLength)?;
+        let len: usize = usize::from_str_radix(len, 16)?;
+        let start = split.next().ok_or(ParseError::InvalidSectionStart)?;
+        let start: usize = usize::from_str_radix(start, 16)?;
+        let flags = split.next().ok_or(ParseError::InvalidSectionFlags)?;
+        let flags = SegmentFlags::from_str(flags)?;
+
+        Ok(Segment {
+            name: name.into(),
+            len,
+            flags,
+            start,
+        })
+    }
+
+    pub(crate) fn read_header(&mut self) -> Result<ObjectHeader, ParseError> {
+        let mut magic = [0u8; ObjectHeader::MAGIC_LENGTH];
+        self.reader.read_exact(&mut magic)?;
+
+        if magic != ObjectHeader::MAGIC {
+            return Err(ParseError::InvalidMagic);
+        }
+
+        self.reader.seek_relative(1)?; // \n
+
+
+        let n_segments: usize = self
+            .read_ascii_number()
+            .map_err(|e| ParseError::InvalidSegmentCount(e))?;
+
+        let n_symbols: usize = self
+            .read_ascii_number()
+            .map_err(|e| ParseError::InvalidSymbolCount(e))?;
+
+        let n_relocations: usize = self
+            .read_ascii_number()
+            .map_err(|e| ParseError::InvalidRelocationCount(e))?;
+
+        self.reader.seek_relative(1)?; // \n
+
+        Ok(ObjectHeader {
+            n_segments,
+            n_symbols,
+            n_relocations,
+        })
+    }
+}
