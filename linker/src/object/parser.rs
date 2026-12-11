@@ -117,6 +117,7 @@ impl ObjectParser {
 
         Ok(Section {
             name: name.into(),
+            addr: None,
             len,
             flags,
             start,
@@ -128,11 +129,8 @@ impl ObjectParser {
         self.reader.read_line(&mut line)?;
 
         let mut splits = line.split_whitespace();
-        let location: usize = splits
-            .next()
-            .ok_or(ParseError::InvalidRelocation)?
-            .trim()
-            .parse()?;
+        let location = splits.next().ok_or(ParseError::InvalidRelocation)?.trim();
+        let location: usize = usize::from_str_radix(location, 16)?;
 
         let section_no: usize = splits
             .next()

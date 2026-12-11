@@ -1,11 +1,11 @@
 mod parser;
+mod relocation;
 mod section;
 mod symbol;
-mod relocation;
 
+pub use relocation::Relocation;
 pub use section::Section;
 pub use symbol::Symbol;
-pub use relocation::Relocation;
 
 use parser::{ObjectParser, ParseError};
 use std::{fs::File, io};
@@ -46,6 +46,17 @@ impl ObjectFile {
         let parser = ObjectParser::new(file);
         Ok(OpenObjectFile { parser })
     }
+
+    // Go through sections and assign aligned addresses
+    pub fn allocate_storage(&mut self, alignment: usize) {
+        let mut acc  = 0;
+
+        for section in self.sections.iter_mut() {
+            acc = (acc + (alignment-1)) & !(alignment-1);
+            section.addr.replace(acc);
+            acc += section.len;
+        }
+    }
 }
 
 impl OpenObjectFile {
@@ -64,6 +75,11 @@ impl OpenObjectFile {
             .map(|_| self.parser.read_relocation())
             .collect::<Result<Vec<_>, _>>()?;
 
-        Ok(ObjectFile { header, sections, symbols, relocations })
+        Ok(ObjectFile {
+            header,
+            sections,
+            symbols,
+            relocations,
+        })
     }
 }
