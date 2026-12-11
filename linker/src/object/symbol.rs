@@ -1,6 +1,6 @@
 use std::{ops::BitOrAssign, rc::Rc, str::FromStr};
 
-use super::Segment;
+use super::Section;
 
 #[derive(Debug)]
 pub struct SymbolFlags(u32);
@@ -49,7 +49,7 @@ impl FromStr for SymbolFlags {
 pub struct Symbol {
     pub name: String,
     pub value: usize,
-    pub segment_no: usize,
-    pub segment: Option<Rc<Segment>>,
+    pub section_no: usize,
+    pub section: Option<Rc<Section>>,
     pub flags: SymbolFlags,
 }

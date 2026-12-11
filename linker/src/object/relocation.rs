@@ -1,7 +1,6 @@
 use std::str::FromStr;
 
-use crate::object::Segment;
-
+use super::Section;
 use super::Symbol;
 
 #[derive(Debug)]
@@ -25,9 +24,7 @@ impl FromStr for RelocationType {
         match s {
             "A4" => Ok(RelocationType::ABS_4BYTE),
             "R4" => Ok(RelocationType::REL_4BYTE),
-            _ => {
-                Err(RelocationTypeError::ParseError(s.into()))
-            }
+            _ => Err(RelocationTypeError::ParseError(s.into())),
         }
     }
 }
@@ -35,8 +32,8 @@ impl FromStr for RelocationType {
 #[derive(Debug)]
 pub struct Relocation {
     pub location: usize,
-    pub segment_no: usize,
-    pub segment: Option<Segment>,
+    pub section_no: usize,
+    pub section: Option<Section>,
     pub reference_no: usize,
     pub reference: Option<Symbol>,
     pub relocation_type: RelocationType,

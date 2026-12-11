@@ -8,7 +8,7 @@ use std::{
 use crate::object::{
     ObjectHeader, Relocation,
     relocation::{RelocationType, RelocationTypeError},
-    segment::{Segment, SegmentFlags, SegmentFlagsError},
+    section::{Section, SectionFlags, SegmentFlagsError},
     symbol::{Symbol, SymbolFlags, SymbolFlagsError},
 };
 
@@ -24,7 +24,7 @@ pub enum ParseError {
     #[error("invalid magic header")]
     InvalidMagic,
 
-    #[error("invalid segment count number")]
+    #[error("invalid section count number")]
     InvalidSegmentCount(ReadNumberError),
 
     #[error("invalid symbols count number")]
@@ -51,13 +51,13 @@ pub enum ParseError {
     #[error("invalid number")]
     InvalidNumber(#[from] ParseIntError),
 
-    #[error("invalid segment flags")]
+    #[error("invalid section flags")]
     InvalidSegmentFlags(#[from] SegmentFlagsError),
 
     #[error("invalid symbol name")]
     InvalidSymbolName,
 
-    #[error("invalid segment number in symbol table")]
+    #[error("invalid section number in symbol table")]
     InvalidSegmentNumber,
 
     #[error("invalid symbol flags")]
@@ -102,7 +102,7 @@ impl ObjectParser {
             .map_err(|e| ReadNumberError::InvalidNumber(e))
     }
 
-    pub(crate) fn read_segment(&mut self) -> Result<Segment, ParseError> {
+    pub(crate) fn read_section(&mut self) -> Result<Section, ParseError> {
         let mut line = String::new();
         self.reader.read_line(&mut line)?;
 
@@ -113,9 +113,9 @@ impl ObjectParser {
         let start = split.next().ok_or(ParseError::InvalidSectionStart)?;
         let start: usize = usize::from_str_radix(start, 16)?;
         let flags = split.next().ok_or(ParseError::InvalidSectionFlags)?;
-        let flags = SegmentFlags::from_str(flags)?;
+        let flags = SectionFlags::from_str(flags)?;
 
-        Ok(Segment {
+        Ok(Section {
             name: name.into(),
             len,
             flags,
@@ -134,7 +134,7 @@ impl ObjectParser {
             .trim()
             .parse()?;
 
-        let segment_no: usize = splits
+        let section_no: usize = splits
             .next()
             .ok_or(ParseError::InvalidRelocation)?
             .trim()
@@ -151,8 +151,8 @@ impl ObjectParser {
 
         Ok(Relocation {
             location,
-            segment_no,
-            segment: None,
+            section_no,
+            section: None,
             reference_no,
             reference: None,
             relocation_type,
@@ -171,7 +171,7 @@ impl ObjectParser {
             .trim()
             .parse()?;
 
-        let segment_no: usize = splits
+        let section_no: usize = splits
             .next()
             .ok_or(ParseError::InvalidSegmentNumber)?
             .trim()
@@ -183,9 +183,9 @@ impl ObjectParser {
         Ok(Symbol {
             name,
             value,
-            segment_no,
+            section_no,
             flags,
-            segment: None, // resolved later
+            section: None, // resolved later
         })
     }
 
@@ -199,7 +199,7 @@ impl ObjectParser {
 
         self.reader.seek_relative(1)?; // \n
 
-        let n_segments: usize = self
+        let n_sections: usize = self
             .read_ascii_number()
             .map_err(|e| ParseError::InvalidSegmentCount(e))?;
 
@@ -214,7 +214,7 @@ impl ObjectParser {
         self.reader.seek_relative(1)?; // \n
 
         Ok(ObjectHeader {
-            n_segments,
+            n_sections,
             n_symbols,
             n_relocations,
         })
