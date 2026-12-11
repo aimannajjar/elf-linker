@@ -6,8 +6,10 @@ use std::{
 };
 
 use crate::object::{
-    ObjectHeader,
+    ObjectHeader, Relocation,
+    relocation::{RelocationType, RelocationTypeError},
     segment::{Segment, SegmentFlags, SegmentFlagsError},
+    symbol::{Symbol, SymbolFlags, SymbolFlagsError},
 };
 
 pub struct ObjectParser {
@@ -51,6 +53,24 @@ pub enum ParseError {
 
     #[error("invalid segment flags")]
     InvalidSegmentFlags(#[from] SegmentFlagsError),
+
+    #[error("invalid symbol name")]
+    InvalidSymbolName,
+
+    #[error("invalid segment number in symbol table")]
+    InvalidSegmentNumber,
+
+    #[error("invalid symbol flags")]
+    InvalidSymbolFlags,
+
+    #[error("invalid symbol flags")]
+    ParseSymbolFlags(#[from] SymbolFlagsError),
+
+    #[error("invalid relocation specification")]
+    InvalidRelocation,
+
+    #[error("invalid relocation type")]
+    RelocationTypeError(#[from] RelocationTypeError),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -103,6 +123,72 @@ impl ObjectParser {
         })
     }
 
+    pub(crate) fn read_relocation(&mut self) -> Result<Relocation, ParseError> {
+        let mut line = String::new();
+        self.reader.read_line(&mut line)?;
+
+        let mut splits = line.split_whitespace();
+        let location: usize = splits
+            .next()
+            .ok_or(ParseError::InvalidRelocation)?
+            .trim()
+            .parse()?;
+
+        let segment_no: usize = splits
+            .next()
+            .ok_or(ParseError::InvalidRelocation)?
+            .trim()
+            .parse()?;
+
+        let reference_no: usize = splits
+            .next()
+            .ok_or(ParseError::InvalidRelocation)?
+            .trim()
+            .parse()?;
+
+        let relocation_type = splits.next().ok_or(ParseError::InvalidRelocation)?;
+        let relocation_type = RelocationType::from_str(relocation_type)?;
+
+        Ok(Relocation {
+            location,
+            segment_no,
+            segment: None,
+            reference_no,
+            reference: None,
+            relocation_type,
+        })
+    }
+
+    pub(crate) fn read_symbol(&mut self) -> Result<Symbol, ParseError> {
+        let mut line = String::new();
+        self.reader.read_line(&mut line)?;
+
+        let mut splits = line.split_whitespace();
+        let name = splits.next().ok_or(ParseError::InvalidSymbolName)?.into();
+        let value: usize = splits
+            .next()
+            .ok_or(ParseError::InvalidSymbolName)?
+            .trim()
+            .parse()?;
+
+        let segment_no: usize = splits
+            .next()
+            .ok_or(ParseError::InvalidSegmentNumber)?
+            .trim()
+            .parse()?;
+
+        let flags = splits.next().ok_or(ParseError::InvalidSymbolFlags)?;
+        let flags = SymbolFlags::from_str(flags)?;
+
+        Ok(Symbol {
+            name,
+            value,
+            segment_no,
+            flags,
+            segment: None, // resolved later
+        })
+    }
+
     pub(crate) fn read_header(&mut self) -> Result<ObjectHeader, ParseError> {
         let mut magic = [0u8; ObjectHeader::MAGIC_LENGTH];
         self.reader.read_exact(&mut magic)?;
@@ -112,7 +198,6 @@ impl ObjectParser {
         }
 
         self.reader.seek_relative(1)?; // \n
-
 
         let n_segments: usize = self
             .read_ascii_number()

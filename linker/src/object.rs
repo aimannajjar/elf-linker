@@ -1,12 +1,14 @@
-use std::{fs::File, io};
-
-use crate::object::{
-    parser::{ObjectParser, ParseError},
-    segment::Segment,
-};
-
 mod parser;
 mod segment;
+mod symbol;
+mod relocation;
+
+pub use segment::Segment;
+pub use symbol::Symbol;
+pub use relocation::Relocation;
+
+use parser::{ObjectParser, ParseError};
+use std::{fs::File, io};
 
 #[derive(Debug)]
 pub struct ObjectHeader {
@@ -24,6 +26,8 @@ impl ObjectHeader {
 pub struct ObjectFile {
     pub header: ObjectHeader,
     pub segments: Vec<Segment>,
+    pub symbols: Vec<Symbol>,
+    pub relocations: Vec<Relocation>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -52,9 +56,14 @@ impl OpenObjectFile {
             .map(|_| self.parser.read_segment())
             .collect::<Result<Vec<_>, _>>()?;
 
-        Ok(ObjectFile {
-            header,
-            segments,
-        })
+        let symbols = (0..header.n_symbols)
+            .map(|_| self.parser.read_symbol())
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let relocations = (0..header.n_relocations)
+            .map(|_| self.parser.read_relocation())
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(ObjectFile { header, segments, symbols, relocations })
     }
 }

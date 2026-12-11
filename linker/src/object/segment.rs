@@ -1,17 +1,19 @@
 use std::{
-    fmt::Display, ops::{BitAnd, BitOr, BitOrAssign}, str::FromStr,
+    fmt::Display,
+    ops::{BitAnd, BitOr, BitOrAssign},
+    str::FromStr,
 };
 
 #[derive(Debug)]
-pub(crate) struct Segment {
-    pub(crate) name: String,
-    pub(crate) len: usize,
-    pub(crate) start: usize,
-    pub(crate) flags: SegmentFlags,
+pub struct Segment {
+    pub name: String,
+    pub len: usize,
+    pub start: usize,
+    pub flags: SegmentFlags,
 }
 
 #[derive(Debug)]
-pub(crate) struct SegmentFlags(u32);
+pub struct SegmentFlags(u32);
 
 impl SegmentFlags {
     const READABLE: Self = Self(1 << 1);
@@ -21,7 +23,6 @@ impl SegmentFlags {
     pub fn empty() -> Self {
         Self(0)
     }
-
 
     pub fn contains(&self, rhs: SegmentFlags) -> bool {
         self.0 & rhs.0 != 0
@@ -50,9 +51,8 @@ impl BitAnd for SegmentFlags {
     }
 }
 
-
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum SegmentFlagsError {
+pub enum SegmentFlagsError {
     #[error("invalid segment flag {}", 0)]
     ParseError(char),
 }
@@ -60,15 +60,15 @@ pub(crate) enum SegmentFlagsError {
 impl Display for SegmentFlags {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.contains(Self::WRITABLE) {
-            write!(f, "W");
+            write!(f, "W")?;
         }
 
         if self.contains(Self::READABLE) {
-            write!(f, "R");
+            write!(f, "R")?;
         }
 
         if self.contains(Self::PRESENT) {
-            write!(f, "P");
+            write!(f, "P")?;
         }
 
         write!(f, "\n")
