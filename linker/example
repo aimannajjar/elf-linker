@@ -1,7 +1,7 @@
 LINK
 3 1 1
-.text 1000 2500 RP
-.data 4000 C00 RWP
-.bss 5000 1900 RW
+.text 1003 0 RP
+.data 4000 0 RWP
+.bss 5000 0 RW
 name 1000 1 D
 1000 1 1 R4

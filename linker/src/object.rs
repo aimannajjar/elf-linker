@@ -8,7 +8,9 @@ pub use section::Section;
 pub use symbol::Symbol;
 
 use parser::{ObjectParser, ParseError};
-use std::{fs::File, io};
+use std::{fmt::Display, fs::File, io, rc::Rc};
+
+use crate::object::section::SectionFlags;
 
 #[derive(Debug)]
 pub struct ObjectHeader {
@@ -25,9 +27,9 @@ impl ObjectHeader {
 #[derive(Debug)]
 pub struct ObjectFile {
     pub header: ObjectHeader,
-    pub sections: Vec<Section>,
-    pub symbols: Vec<Symbol>,
-    pub relocations: Vec<Relocation>,
+    pub sections: Vec<Rc<Section>>,
+    pub symbols: Vec<Rc<Symbol>>,
+    pub relocations: Vec<Rc<Relocation>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -47,15 +49,40 @@ impl ObjectFile {
         Ok(OpenObjectFile { parser })
     }
 
+    pub(crate) fn empty() -> Self {
+        ObjectFile {
+            header: ObjectHeader {
+                n_sections: 0,
+                n_symbols: 0,
+                n_relocations: 0,
+            },
+            sections: vec![],
+            symbols: vec![],
+            relocations: vec![],
+        }
+    }
+
+    pub(crate) fn add_section(&mut self, section: Section) {
+        self.sections.push(Rc::new(section));
+    }
+
     // Go through sections and assign aligned addresses
     pub fn allocate_storage(&mut self, alignment: usize) {
-        let mut acc  = 0;
-
-        for section in self.sections.iter_mut() {
-            acc = (acc + (alignment-1)) & !(alignment-1);
-            section.addr.replace(acc);
-            acc += section.len;
+        let mut acc = 0;
+        for section in self.sections.iter() {
+            acc = section.set_address_aligned(acc, alignment);
+            acc += section.size();
         }
+    }
+}
+
+impl Display for ObjectFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Sections:\n")?;
+        for s in &self.sections {
+            write!(f, "{}\n", *s)?;
+        }
+        Ok(())
     }
 }
 
@@ -65,15 +92,24 @@ impl OpenObjectFile {
 
         let sections = (0..header.n_sections)
             .map(|_| self.parser.read_section())
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .map(|s| Rc::new(s))
+            .collect();
 
         let symbols = (0..header.n_symbols)
             .map(|_| self.parser.read_symbol())
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .map(|s| Rc::new(s))
+            .collect();
 
         let relocations = (0..header.n_relocations)
             .map(|_| self.parser.read_relocation())
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .map(|s| Rc::new(s))
+            .collect();
 
         Ok(ObjectFile {
             header,

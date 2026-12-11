@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     fs::File,
     io::{BufRead, BufReader, Read},
     num::ParseIntError,
@@ -115,13 +116,13 @@ impl ObjectParser {
         let flags = split.next().ok_or(ParseError::InvalidSectionFlags)?;
         let flags = SectionFlags::from_str(flags)?;
 
-        Ok(Section {
-            name: name.into(),
-            addr: None,
-            len,
-            flags,
-            start,
-        })
+        let section = Section::empty(name)
+            .size(len)
+            .start(start)
+            .flags(flags)
+            .build();
+
+        Ok(section)
     }
 
     pub(crate) fn read_relocation(&mut self) -> Result<Relocation, ParseError> {
@@ -208,8 +209,6 @@ impl ObjectParser {
         let n_relocations: usize = self
             .read_ascii_number()
             .map_err(|e| ParseError::InvalidRelocationCount(e))?;
-
-        self.reader.seek_relative(1)?; // \n
 
         Ok(ObjectHeader {
             n_sections,

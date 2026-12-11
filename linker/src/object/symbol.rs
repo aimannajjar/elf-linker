@@ -12,8 +12,8 @@ pub enum SymbolFlagsError {
 }
 
 impl SymbolFlags {
-    const DEFINED: SymbolFlags = Self(1 << 1);
-    const UNDEFINED: SymbolFlags = Self(1 << 2);
+    const DEFINED: SymbolFlags = Self(1);
+    const UNDEFINED: SymbolFlags = Self(1 << 1);
 
     fn empty() -> Self {
         SymbolFlags(0)
