@@ -8,7 +8,7 @@ pub struct RelocationType(u32);
 
 #[derive(Debug, thiserror::Error)]
 pub enum RelocationTypeError {
-    #[error("invalid relocation type {}", 0)]
+    #[error("invalid relocation type {}", .0)]
     ParseError(String),
 }
 

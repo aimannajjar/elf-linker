@@ -6,10 +6,7 @@ use std::{
 };
 
 use crate::object::{
-    Relocation,
-    relocation::{RelocationType, RelocationTypeError},
-    section::{Section, SectionFlags, SegmentFlagsError},
-    symbol::{Symbol, SymbolFlags, SymbolFlagsError},
+    Relocation, relocation::{RelocationType, RelocationTypeError}, section::{Section, SectionFlags, SegmentFlagsError}, symbol::{Symbol, SymbolCell, SymbolFlags, SymbolFlagsError},
 };
 
 #[derive(Debug)]
@@ -69,8 +66,14 @@ pub enum ParseError {
     #[error("invalid symbol name")]
     InvalidSymbolName,
 
+    #[error("invalid symbol value")]
+    InvalidSymbolValue,
+
+    #[error("invalid symbol size")]
+    InvalidSymbolSize,
+
     #[error("invalid section number in symbol table")]
-    InvalidSegmentNumber,
+    InvalidSectionNumber,
 
     #[error("invalid symbol flags")]
     InvalidSymbolFlags,
@@ -177,26 +180,33 @@ impl ObjectParser {
         let name = splits.next().ok_or(ParseError::InvalidSymbolName)?.into();
         let value: usize = splits
             .next()
-            .ok_or(ParseError::InvalidSymbolName)?
+            .ok_or(ParseError::InvalidSymbolValue)?
+            .trim()
+            .parse()?;
+
+        let size: usize = splits
+            .next()
+            .ok_or(ParseError::InvalidSymbolSize)?
             .trim()
             .parse()?;
 
         let section_no: usize = splits
             .next()
-            .ok_or(ParseError::InvalidSegmentNumber)?
+            .ok_or(ParseError::InvalidSectionNumber)?
             .trim()
             .parse()?;
 
         let flags = splits.next().ok_or(ParseError::InvalidSymbolFlags)?;
         let flags = SymbolFlags::from_str(flags)?;
 
-        Ok(Symbol {
+        Ok(Symbol::from_cell(SymbolCell {
             name,
             value,
+            size,
             section_no,
             flags,
-            section: None, // resolved later
-        })
+            section: None, // resolve section_no into Section type later
+        }))
     }
 
     pub(crate) fn read_header(&mut self) -> Result<ObjectHeader, ParseError> {

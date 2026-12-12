@@ -1,12 +1,12 @@
 pub mod object;
+
+use crate::object::{LinkedObjectFile, RelocatableObjectFile, Section, SymbolFlags};
+use anyhow::{Context, Result};
 use std::rc::Rc;
 
-use crate::object::{LinkedObjectFile, RelocatableObjectFile};
-use anyhow::{Context, Result};
+const PAGE_SIZE: usize = 1 << 12;
 
 pub struct Linker;
-
-const PAGE_SIZE: usize = 1 << 12;
 
 impl Linker {
     pub fn link(filename: &str) -> Result<()> {
@@ -21,18 +21,18 @@ impl Linker {
 
         output_object.add_input_object(&input_object)?;
 
-        // let mut sections_table: HashMap<String, Section> = HashMap::new();
-        // for input_section in &input_object.sections {
-        //     let output_section = sections_table
-        //         .entry(input_section.name())
-        //         .or_insert(Section::empty(&input_section.name()).build());
-        //
-        //     output_section.add_input_section(input_object.clone(), input_section.clone());
-        // }
-        //
-        // for (_, section) in sections_table {
-        //     output_object.add_section(section);
-        // }
+
+        // Allocate storate for common symbols
+        let bss_common = Section::empty(".bss").build();
+        for (_, symbol) in &output_object.symbol_table {
+            if symbol.flags().contains(SymbolFlags::UNDEFINED) {
+                bss_common.expand(symbol.size());
+                // TODO set section of that symbol to this bss
+            }
+        }
+
+
+        output_object.add_section(bss_common)?;
 
         output_object.merge_sections()?;
         output_object.allocate_storage(PAGE_SIZE)?;

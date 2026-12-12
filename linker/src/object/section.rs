@@ -73,6 +73,10 @@ impl Section {
         start
     }
 
+    pub(crate) fn expand(&self, size: usize) {
+        self.inner.borrow_mut().size += size;
+    }
+
     pub(crate) fn size(&self) -> usize {
         self.inner.borrow().size
     }
@@ -99,6 +103,7 @@ impl SectionFlags {
     const READABLE: Self = Self(1);
     const PRESENT: Self = Self(1 << 1);
     const WRITABLE: Self = Self(1 << 2);
+    const COMMON: Self = Self(1 << 3);
 
     pub fn empty() -> Self {
         Self(0)
@@ -133,7 +138,7 @@ impl BitAnd for SectionFlags {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SegmentFlagsError {
-    #[error("invalid section flag {}", 0)]
+    #[error("invalid section flag {}", .0)]
     ParseError(char),
 }
 

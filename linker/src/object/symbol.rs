@@ -1,22 +1,35 @@
-use std::{ops::BitOrAssign, rc::Rc, str::FromStr};
+use std::{
+    cell::RefCell,
+    ops::{BitAnd, BitOrAssign},
+    rc::Rc,
+    str::FromStr,
+};
 
 use super::Section;
 
 #[derive(Debug)]
-pub struct SymbolFlags(u32);
+pub(crate) struct SymbolFlags(u32);
 
 #[derive(Debug, thiserror::Error)]
 pub enum SymbolFlagsError {
-    #[error("invalid symbol flag: {}", 0)]
+    #[error("invalid symbol flag: {}", .0)]
     ParseError(char),
 }
 
 impl SymbolFlags {
-    const DEFINED: SymbolFlags = Self(1);
-    const UNDEFINED: SymbolFlags = Self(1 << 1);
+    pub(crate) const DEFINED: SymbolFlags = Self(1);
+    pub(crate) const UNDEFINED: SymbolFlags = Self(1 << 1);
 
     fn empty() -> Self {
         SymbolFlags(0)
+    }
+
+    fn clone(&self) -> Self {
+        SymbolFlags(self.0)
+    }
+
+    pub(crate) fn contains(&self, flags: SymbolFlags) -> bool {
+        self.0 & flags.0 != 0
     }
 }
 
@@ -46,9 +59,48 @@ impl FromStr for SymbolFlags {
 }
 
 #[derive(Debug)]
-pub struct Symbol {
+pub(crate) struct Symbol {
+    inner: RefCell<SymbolCell>,
+}
+
+impl Symbol {
+    // TODO offer different builder mechaism that hides SymbolCell
+    pub(crate) fn from_cell(cell: SymbolCell) -> Self {
+        Symbol {
+            inner: RefCell::new(cell),
+        }
+    }
+
+    pub(crate) fn name(&self) -> String {
+        self.inner.borrow().name.clone()
+    }
+
+    pub(crate) fn size(&self) -> usize {
+        self.inner.borrow().size
+    }
+
+    pub(crate) fn set_size(&self, size: usize) {
+        self.inner.borrow_mut().size = size;
+    }
+
+    pub(crate) fn value(&self) -> usize {
+        self.inner.borrow().value
+    }
+
+    pub(crate) fn section_no(&self) -> usize {
+        self.inner.borrow().section_no
+    }
+
+    pub(crate) fn flags(&self) -> SymbolFlags {
+        self.inner.borrow().flags.clone()
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct SymbolCell {
     pub name: String,
     pub value: usize,
+    pub size: usize,
     pub section_no: usize,
     pub section: Option<Rc<Section>>,
     pub flags: SymbolFlags,

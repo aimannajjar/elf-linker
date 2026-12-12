@@ -4,9 +4,10 @@ mod section;
 mod section_table;
 mod symbol;
 
+use indexmap::IndexMap;
 pub(crate) use relocation::Relocation;
 pub(crate) use section::{Section, SectionFlags};
-pub(crate) use symbol::Symbol;
+pub(crate) use symbol::{Symbol, SymbolFlags};
 
 use parser::{ObjectParser, ParseError};
 use section_table::{MergedSectionTable, SectionTable};
@@ -34,6 +35,8 @@ pub(crate) struct LinkedObjectFile {
     // and once that is done, you merged them into merged section table
     pub(crate) section_table: Option<SectionTable>,
     pub(crate) merged_section_table: Option<MergedSectionTable>,
+
+    pub(crate) symbol_table: IndexMap<String, Rc<Symbol>>,
 }
 
 // -------------- RelocatableObjectFile Impl -------------------
@@ -120,7 +123,10 @@ pub(crate) enum LinkedObjectError {
     AllocateBeforeMerge,
 
     #[error("cannot merge sections more than once")]
-    AlreadyNerged,
+    AlreadyMerged,
+
+    #[error("multiple definitions found of {}", .0)]
+    MultipleSymbolDefinitions(String),
 }
 
 impl LinkedObjectFile {
@@ -128,6 +134,7 @@ impl LinkedObjectFile {
         LinkedObjectFile {
             section_table: Some(SectionTable::empty()),
             merged_section_table: None,
+            symbol_table: IndexMap::new(),
         }
     }
 
@@ -135,9 +142,20 @@ impl LinkedObjectFile {
         let section_table = self
             .section_table
             .take()
-            .ok_or(LinkedObjectError::AlreadyNerged)?;
+            .ok_or(LinkedObjectError::AlreadyMerged)?;
 
         self.merged_section_table.replace(section_table.merge());
+        Ok(())
+    }
+
+    pub(crate) fn add_section(&mut self, input_section: Section) -> Result<(), LinkedObjectError> {
+        let section_table = self
+            .section_table
+            .as_mut()
+            .ok_or(LinkedObjectError::AddAfterMerge)?;
+
+        section_table.insert(Rc::new(input_section));
+
         Ok(())
     }
 
@@ -154,8 +172,47 @@ impl LinkedObjectFile {
             section_table.insert(section.clone())
         }
 
+        // TODO: resovle section_no into Section for each symbol
+        // probably need to validate input objects here by calling separate routine
+
+        // add symbols to our table
+        for symbol in &input_object.symbols {
+            let copied = symbol.clone();
+            if let Some(sym) = self.symbol_table.get(&symbol.name()) {
+                if !sym.flags().contains(SymbolFlags::UNDEFINED) {
+                    return Err(LinkedObjectError::MultipleSymbolDefinitions(
+                        symbol.name().clone(),
+                    ));
+                }
+
+                // Allow multiple common symbols, if the one we already have is larger use that size
+                if sym.size() > copied.size() {
+                    copied.set_size(sym.size());
+                }
+            }
+
+            self.symbol_table.insert(copied.name(), copied);
+        }
+
         Ok(())
     }
+
+    // pub(crate) fn expand_section(
+    //     &mut self,
+    //     name: &str,
+    //     size: usize,
+    // ) -> Result<(), LinkedObjectError> {
+    //     let section = self
+    //         .merged_section_table
+    //         .ok_or(LinkedObjectError::ExpandBeforeMerge)?
+    //         .sections
+    //         .get_mut(name)
+    //         .ok_or_else(|| LinkedObjectError::SectionNotFound(name.into()))?;
+    //
+    //
+    //
+    //     Ok(())
+    // }
 
     // Go through sections and assign aligned addresses
     pub fn allocate_storage(&mut self, alignment: usize) -> Result<(), LinkedObjectError> {
