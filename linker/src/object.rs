@@ -1,48 +1,44 @@
 mod parser;
 mod relocation;
 mod section;
+mod section_table;
 mod symbol;
 
-pub use relocation::Relocation;
-pub use section::Section;
-pub use symbol::Symbol;
+pub(crate) use relocation::Relocation;
+pub(crate) use section::{Section, SectionFlags};
+pub(crate) use symbol::Symbol;
 
 use parser::{ObjectParser, ParseError};
+use section_table::{MergedSectionTable, SectionTable};
 use std::{fmt::Display, fs::File, io, rc::Rc};
 
-use crate::object::section::SectionFlags;
-
+/// RelocatableObjectFile represent partial object file typically parsed from input file
 #[derive(Debug)]
-pub struct ObjectHeader {
-    n_sections: usize,
-    n_symbols: usize,
-    n_relocations: usize,
+pub(crate) struct RelocatableObjectFile {
+    pub(crate) sections: Vec<Rc<Section>>,
+    pub(crate) symbols: Vec<Rc<Symbol>>,
+    pub(crate) relocations: Vec<Rc<Relocation>>,
 }
 
-impl ObjectHeader {
-    const MAGIC: [u8; 4] = *b"LINK";
-    const MAGIC_LENGTH: usize = ObjectHeader::MAGIC.len();
-}
-
-#[derive(Debug)]
-pub struct ObjectFile {
-    pub header: ObjectHeader,
-    pub sections: Vec<Rc<Section>>,
-    pub symbols: Vec<Rc<Symbol>>,
-    pub relocations: Vec<Rc<Relocation>>,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ObjectFileError {
-    #[error("Could not open file")]
-    OpenError(#[from] io::Error),
-}
-
-pub struct OpenObjectFile {
+/// A handle to an open object file, this can be obtained by calling
+/// [RelocatableObjectFile::open()]
+/// Provides parsing API
+pub(crate) struct OpenObjectFile {
     parser: ObjectParser,
 }
 
-impl ObjectFile {
+/// LinkedObjectFile represent an object composed of one or more relocatable object files
+pub(crate) struct LinkedObjectFile {
+    // At a given point you can only have either section table or merge
+    // typically during linkage you build up the section table
+    // and once that is done, you merged them into merged section table
+    pub(crate) section_table: Option<SectionTable>,
+    pub(crate) merged_section_table: Option<MergedSectionTable>,
+}
+
+// -------------- RelocatableObjectFile Impl -------------------
+
+impl RelocatableObjectFile {
     pub fn open(filename: &str) -> Result<OpenObjectFile, ObjectFileError> {
         let file = File::open(filename)?;
         let parser = ObjectParser::new(file);
@@ -50,12 +46,7 @@ impl ObjectFile {
     }
 
     pub(crate) fn empty() -> Self {
-        ObjectFile {
-            header: ObjectHeader {
-                n_sections: 0,
-                n_symbols: 0,
-                n_relocations: 0,
-            },
+        RelocatableObjectFile {
             sections: vec![],
             symbols: vec![],
             relocations: vec![],
@@ -65,29 +56,28 @@ impl ObjectFile {
     pub(crate) fn add_section(&mut self, section: Section) {
         self.sections.push(Rc::new(section));
     }
-
-    // Go through sections and assign aligned addresses
-    pub fn allocate_storage(&mut self, alignment: usize) {
-        let mut acc = 0;
-        for section in self.sections.iter() {
-            acc = section.set_address_aligned(acc, alignment);
-            acc += section.size();
-        }
-    }
 }
 
-impl Display for ObjectFile {
+impl Display for RelocatableObjectFile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Sections:\n")?;
-        for s in &self.sections {
+        write!(f, "RELOCATABLE OBJECT:\n")?;
+        write!(f, "* Sections:\n")?;
+        for s in self.sections.iter() {
             write!(f, "{}\n", *s)?;
         }
         Ok(())
     }
 }
 
+// -------------- OpenObjectFile Impl -------------------
+#[derive(Debug, thiserror::Error)]
+pub enum ObjectFileError {
+    #[error("Could not open file")]
+    OpenError(#[from] io::Error),
+}
+
 impl OpenObjectFile {
-    pub fn parse(mut self) -> Result<ObjectFile, ParseError> {
+    pub fn parse(mut self) -> Result<RelocatableObjectFile, ParseError> {
         let header = self.parser.read_header()?;
 
         let sections = (0..header.n_sections)
@@ -111,11 +101,91 @@ impl OpenObjectFile {
             .map(|s| Rc::new(s))
             .collect();
 
-        Ok(ObjectFile {
-            header,
+        Ok(RelocatableObjectFile {
             sections,
             symbols,
             relocations,
         })
+    }
+}
+
+// -------------- LinkedObjectFile Impl -------------------
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum LinkedObjectError {
+    #[error("cannot add more objects after merging section table")]
+    AddAfterMerge,
+
+    #[error("cannot allocate storage for sections before merging")]
+    AllocateBeforeMerge,
+
+    #[error("cannot merge sections more than once")]
+    AlreadyNerged,
+}
+
+impl LinkedObjectFile {
+    pub(crate) fn empty() -> Self {
+        LinkedObjectFile {
+            section_table: Some(SectionTable::empty()),
+            merged_section_table: None,
+        }
+    }
+
+    pub(crate) fn merge_sections(&mut self) -> Result<(), LinkedObjectError> {
+        let section_table = self
+            .section_table
+            .take()
+            .ok_or(LinkedObjectError::AlreadyNerged)?;
+
+        self.merged_section_table.replace(section_table.merge());
+        Ok(())
+    }
+
+    pub(crate) fn add_input_object(
+        &mut self,
+        input_object: &RelocatableObjectFile,
+    ) -> Result<(), LinkedObjectError> {
+        let section_table = self
+            .section_table
+            .as_mut()
+            .ok_or(LinkedObjectError::AddAfterMerge)?;
+
+        for section in input_object.sections.iter() {
+            section_table.insert(section.clone())
+        }
+
+        Ok(())
+    }
+
+    // Go through sections and assign aligned addresses
+    pub fn allocate_storage(&mut self, alignment: usize) -> Result<(), LinkedObjectError> {
+        let section_table = self
+            .merged_section_table
+            .as_mut()
+            .ok_or(LinkedObjectError::AllocateBeforeMerge)?;
+
+        let mut acc = 0;
+        for (_name, section) in section_table.sections.iter() {
+            acc = section.set_address_aligned(acc, alignment);
+            acc += section.size();
+        }
+
+        Ok(())
+    }
+}
+
+impl std::fmt::Display for LinkedObjectFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "[LINKED OBJECT]\n")?;
+
+        if let Some(section_table) = &self.section_table {
+            write!(f, "* Unmerged Sections:\n")?;
+            write!(f, "{}", section_table)?;
+        }
+        if let Some(section_table) = &self.merged_section_table {
+            write!(f, "* Merged Sections:\n")?;
+            write!(f, "{}", section_table)?;
+        }
+        Ok(())
     }
 }

@@ -1,13 +1,9 @@
 use std::{
     cell::RefCell,
-    collections::HashMap,
-    fmt::{Alignment, Display},
+    fmt::Display,
     ops::{BitAnd, BitOr, BitOrAssign},
-    rc::Rc,
     str::FromStr,
 };
-
-use crate::object::ObjectFile;
 
 #[derive(Debug)]
 pub struct Section {
@@ -20,7 +16,6 @@ pub struct SectionCell {
     pub size: usize,
     pub start: usize,
     pub flags: SectionFlags,
-    pub source_sections: Vec<(Rc<ObjectFile>, Rc<Section>)>,
 }
 
 pub struct SectionBuilder {
@@ -38,7 +33,6 @@ impl SectionBuilder {
                 size: self.size,
                 start: self.start,
                 flags: self.flags,
-                source_sections: Vec::new(),
             }),
         }
     }
@@ -70,18 +64,6 @@ impl Section {
             start: 0,
             flags: SectionFlags::empty(),
         }
-    }
-
-    pub(crate) fn add_input_section(
-        &mut self,
-        object_file: Rc<ObjectFile>,
-        input_section: Rc<Section>,
-    ) {
-        let mut inner = self.inner.borrow_mut();
-        inner.size += input_section.size();
-        inner
-            .source_sections
-            .push((object_file.clone(), input_section.clone()));
     }
 
     pub(crate) fn set_address_aligned(&self, start: usize, alignment: usize) -> usize {

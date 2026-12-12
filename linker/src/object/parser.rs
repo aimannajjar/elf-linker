@@ -1,5 +1,4 @@
 use std::{
-    collections::HashMap,
     fs::File,
     io::{BufRead, BufReader, Read},
     num::ParseIntError,
@@ -7,11 +6,23 @@ use std::{
 };
 
 use crate::object::{
-    ObjectHeader, Relocation,
+    Relocation,
     relocation::{RelocationType, RelocationTypeError},
     section::{Section, SectionFlags, SegmentFlagsError},
     symbol::{Symbol, SymbolFlags, SymbolFlagsError},
 };
+
+#[derive(Debug)]
+pub(crate) struct ObjectHeader {
+    pub(crate) n_sections: usize,
+    pub(crate) n_symbols: usize,
+    pub(crate) n_relocations: usize,
+}
+
+impl ObjectHeader {
+    const MAGIC: [u8; 4] = *b"LINK";
+    const MAGIC_LENGTH: usize = ObjectHeader::MAGIC.len();
+}
 
 pub struct ObjectParser {
     reader: BufReader<File>,

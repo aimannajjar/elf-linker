@@ -1,5 +1,5 @@
-use anyhow::{Context, Result};
-use linker::{Linker, object::ObjectFile};
+use anyhow::Result;
+use linker::Linker;
 
 fn main() -> Result<()> {
     Linker::link(&"example")?;
