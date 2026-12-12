@@ -195,6 +195,7 @@ impl ObjectParser {
             .ok_or(ParseError::InvalidSectionNumber)?
             .trim()
             .parse()?;
+        println!("symbol {} section no is {}", name, section_no);
 
         let flags = splits.next().ok_or(ParseError::InvalidSymbolFlags)?;
         let flags = SymbolFlags::from_str(flags)?;

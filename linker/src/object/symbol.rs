@@ -1,9 +1,6 @@
-use std::{
-    cell::RefCell,
-    ops::{BitAnd, BitOrAssign},
-    rc::Rc,
-    str::FromStr,
-};
+use std::{cell::RefCell, ops::BitOrAssign, rc::Rc, str::FromStr};
+
+use crate::object::RelocatableObjectFile;
 
 use super::Section;
 
@@ -58,6 +55,12 @@ impl FromStr for SymbolFlags {
     }
 }
 
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum SymbolError {
+    #[error("symbol's section_no has not been resolved")]
+    UnresolvedSection,
+}
+
 #[derive(Debug)]
 pub(crate) struct Symbol {
     inner: RefCell<SymbolCell>,
@@ -79,10 +82,6 @@ impl Symbol {
         self.inner.borrow().size
     }
 
-    pub(crate) fn set_size(&self, size: usize) {
-        self.inner.borrow_mut().size = size;
-    }
-
     pub(crate) fn value(&self) -> usize {
         self.inner.borrow().value
     }
@@ -97,6 +96,28 @@ impl Symbol {
 
     pub(crate) fn is_undefined(&self) -> bool {
         self.flags().contains(SymbolFlags::UNDEFINED)
+    }
+
+    pub(crate) fn set_section(&self, section: Rc<Section>) {
+        self.inner.borrow_mut().section.replace(section);
+    }
+
+    pub(crate) fn resolve_value(&self) -> Result<(), SymbolError> {
+        let mut inner = self.inner.borrow_mut();
+        println!("My section is {}", inner.section.as_ref().unwrap());
+        inner.value += inner
+            .section
+            .as_ref()
+            .ok_or(SymbolError::UnresolvedSection)?
+            .start();
+        println!("My new value is {}", inner.value);
+        Ok(())
+    }
+}
+
+impl std::fmt::Display for Symbol {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}\t{}", self.name(), self.value())
     }
 }
 

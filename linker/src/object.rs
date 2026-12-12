@@ -13,6 +13,8 @@ use parser::{ObjectParser, ParseError};
 use section_table::{MergedSectionTable, SectionTable};
 use std::{cmp::Ordering, fmt::Display, fs::File, io, rc::Rc};
 
+use crate::object::symbol::SymbolError;
+
 /// RelocatableObjectFile represent partial object file typically parsed from input file
 #[derive(Debug)]
 pub(crate) struct RelocatableObjectFile {
@@ -83,7 +85,7 @@ impl OpenObjectFile {
     pub fn parse(mut self) -> Result<RelocatableObjectFile, ParseError> {
         let header = self.parser.read_header()?;
 
-        let sections = (0..header.n_sections)
+        let sections: Vec<Rc<Section>> = (0..header.n_sections)
             .map(|_| self.parser.read_section())
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
@@ -94,8 +96,16 @@ impl OpenObjectFile {
             .map(|_| self.parser.read_symbol())
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
-            .map(|s| Rc::new(s))
-            .collect();
+            .map(|s| {
+                s.set_section(
+                    sections
+                        .get(s.section_no())
+                        .ok_or(ParseError::InvalidSectionNumber)?
+                        .clone(),
+                );
+                Ok(Rc::new(s))
+            })
+            .collect::<Result<Vec<Rc<_>>, ParseError>>()?;
 
         let relocations = (0..header.n_relocations)
             .map(|_| self.parser.read_relocation())
@@ -127,6 +137,12 @@ pub(crate) enum LinkedObjectError {
 
     #[error("multiple definitions found of {}", .0)]
     MultipleSymbolDefinitions(String),
+
+    #[error("symbol already resolved: {}", .0)]
+    SymbolAlreadyResolved(String),
+
+    #[error("symbol resolution error")]
+    SymbolResolveError(#[from] SymbolError),
 }
 
 impl LinkedObjectFile {
@@ -178,6 +194,8 @@ impl LinkedObjectFile {
         // add symbols to our table
         for symbol in &input_object.symbols {
             let mut copied = symbol.clone();
+
+            // Handle duplicates (only allowed for UNDEFINED, e.g. common)
             if let Some(prev) = self.symbol_table.get(&symbol.name()) {
                 // if both previously seen symbol and this one are non-common
                 // throw an eror
@@ -208,23 +226,6 @@ impl LinkedObjectFile {
         Ok(())
     }
 
-    // pub(crate) fn expand_section(
-    //     &mut self,
-    //     name: &str,
-    //     size: usize,
-    // ) -> Result<(), LinkedObjectError> {
-    //     let section = self
-    //         .merged_section_table
-    //         .ok_or(LinkedObjectError::ExpandBeforeMerge)?
-    //         .sections
-    //         .get_mut(name)
-    //         .ok_or_else(|| LinkedObjectError::SectionNotFound(name.into()))?;
-    //
-    //
-    //
-    //     Ok(())
-    // }
-
     // Go through sections and assign aligned addresses
     pub fn allocate_storage(&mut self, alignment: usize) -> Result<(), LinkedObjectError> {
         let section_table = self
@@ -236,6 +237,16 @@ impl LinkedObjectFile {
         for (_name, section) in section_table.sections.iter() {
             acc = section.set_address_aligned(acc, alignment);
             acc += section.size();
+        }
+
+        Ok(())
+    }
+
+    /// Goes through symbols in symbol table and resolve section_no to Sectoin reference
+    /// And then resolves their values (loc)
+    pub(crate) fn resolve_symbol_values(&mut self) -> Result<(), LinkedObjectError> {
+        for sym in self.symbol_table.values() {
+            sym.resolve_value().map_err(|e| LinkedObjectError::SymbolResolveError(e))?;
         }
 
         Ok(())
@@ -254,6 +265,12 @@ impl std::fmt::Display for LinkedObjectFile {
             write!(f, "* Merged Sections:\n")?;
             write!(f, "{}", section_table)?;
         }
+
+        write!(f, "* Symbol Table:\n")?;
+        for sym in self.symbol_table.values() {
+            write!(f, "{}\n", sym)?;
+        }
+
         Ok(())
     }
 }

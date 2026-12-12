@@ -8,6 +8,10 @@ const PAGE_SIZE: usize = 1 << 12;
 
 pub struct Linker;
 
+// FIXME:
+//  wrong section_no in symbol value is not panicking
+//  updated section start is not reflected in Rc<Section> stored in the Symbol
+
 impl Linker {
     pub fn link(filename: &str) -> Result<()> {
         let input_object = Rc::new(
@@ -32,11 +36,11 @@ impl Linker {
                 // TODO set section of that symbol to this bss
             }
         }
-
         output_object.add_section(bss_common)?;
 
         output_object.merge_sections()?;
         output_object.allocate_storage(PAGE_SIZE)?;
+        output_object.resolve_symbol_values()?;
 
         println!("{}", output_object);
 
