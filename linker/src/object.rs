@@ -11,7 +11,7 @@ pub(crate) use symbol::{Symbol, SymbolFlags};
 
 use parser::{ObjectParser, ParseError};
 use section_table::{MergedSectionTable, SectionTable};
-use std::{fmt::Display, fs::File, io, rc::Rc};
+use std::{cmp::Ordering, fmt::Display, fs::File, io, rc::Rc};
 
 /// RelocatableObjectFile represent partial object file typically parsed from input file
 #[derive(Debug)]
@@ -177,17 +177,28 @@ impl LinkedObjectFile {
 
         // add symbols to our table
         for symbol in &input_object.symbols {
-            let copied = symbol.clone();
-            if let Some(sym) = self.symbol_table.get(&symbol.name()) {
-                if !sym.flags().contains(SymbolFlags::UNDEFINED) {
+            let mut copied = symbol.clone();
+            if let Some(prev) = self.symbol_table.get(&symbol.name()) {
+                // if both previously seen symbol and this one are non-common
+                // throw an eror
+                if !symbol.is_undefined() && !prev.is_undefined() {
                     return Err(LinkedObjectError::MultipleSymbolDefinitions(
                         symbol.name().clone(),
                     ));
-                }
-
-                // Allow multiple common symbols, if the one we already have is larger use that size
-                if sym.size() > copied.size() {
-                    copied.set_size(sym.size());
+                } else if symbol.is_undefined() != prev.is_undefined() {
+                    // if one of them is defined,  the defined one wins
+                    let defined = match prev.flags().contains(SymbolFlags::DEFINED) {
+                        true => prev,
+                        false => symbol,
+                    };
+                    copied = (*defined).clone();
+                } else {
+                    // if both are undefined, we pick the larger one
+                    let bigger = match symbol.size().cmp(&prev.size()) {
+                        Ordering::Greater => symbol,
+                        _ => prev,
+                    };
+                    copied = (*bigger).clone();
                 }
             }
 

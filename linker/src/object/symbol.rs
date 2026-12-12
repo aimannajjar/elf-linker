@@ -94,6 +94,10 @@ impl Symbol {
     pub(crate) fn flags(&self) -> SymbolFlags {
         self.inner.borrow().flags.clone()
     }
+
+    pub(crate) fn is_undefined(&self) -> bool {
+        self.flags().contains(SymbolFlags::UNDEFINED)
+    }
 }
 
 #[derive(Debug)]

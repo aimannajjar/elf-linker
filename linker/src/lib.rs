@@ -1,6 +1,6 @@
 pub mod object;
 
-use crate::object::{LinkedObjectFile, RelocatableObjectFile, Section, SymbolFlags};
+use crate::object::{LinkedObjectFile, RelocatableObjectFile, Section, SectionFlags, SymbolFlags};
 use anyhow::{Context, Result};
 use std::rc::Rc;
 
@@ -21,16 +21,17 @@ impl Linker {
 
         output_object.add_input_object(&input_object)?;
 
+        // Allocate storate for common symbols in .bss
+        let bss_common = Section::empty(".bss")
+            .flags(SectionFlags::READ | SectionFlags::WRITE | SectionFlags::ALLOC)
+            .build();
 
-        // Allocate storate for common symbols
-        let bss_common = Section::empty(".bss").build();
         for (_, symbol) in &output_object.symbol_table {
             if symbol.flags().contains(SymbolFlags::UNDEFINED) {
                 bss_common.expand(symbol.size());
                 // TODO set section of that symbol to this bss
             }
         }
-
 
         output_object.add_section(bss_common)?;
 

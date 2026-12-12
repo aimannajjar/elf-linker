@@ -97,13 +97,12 @@ impl Display for Section {
 }
 
 #[derive(Debug)]
-pub struct SectionFlags(u32);
+pub(crate) struct SectionFlags(u32);
 
 impl SectionFlags {
-    const READABLE: Self = Self(1);
-    const PRESENT: Self = Self(1 << 1);
-    const WRITABLE: Self = Self(1 << 2);
-    const COMMON: Self = Self(1 << 3);
+    pub(crate) const READ: Self = Self(1);
+    pub(crate) const ALLOC: Self = Self(1 << 1);
+    pub(crate) const WRITE: Self = Self(1 << 2);
 
     pub fn empty() -> Self {
         Self(0)
@@ -144,15 +143,15 @@ pub enum SegmentFlagsError {
 
 impl Display for SectionFlags {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if self.contains(Self::WRITABLE) {
+        if self.contains(Self::WRITE) {
             write!(f, "W")?;
         }
 
-        if self.contains(Self::READABLE) {
+        if self.contains(Self::READ) {
             write!(f, "R")?;
         }
 
-        if self.contains(Self::PRESENT) {
+        if self.contains(Self::ALLOC) {
             write!(f, "P")?;
         }
 
@@ -167,9 +166,9 @@ impl FromStr for SectionFlags {
         let mut flags = SectionFlags::empty();
         for c in s.chars() {
             match c {
-                'R' => flags |= SectionFlags::READABLE,
-                'W' => flags |= SectionFlags::WRITABLE,
-                'P' => flags |= SectionFlags::PRESENT,
+                'R' => flags |= SectionFlags::READ,
+                'W' => flags |= SectionFlags::WRITE,
+                'P' => flags |= SectionFlags::ALLOC,
                 _ => {
                     return Err(SegmentFlagsError::ParseError(c));
                 }
