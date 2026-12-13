@@ -11,6 +11,7 @@ pub struct Section {
 }
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct SectionCell {
     pub name: String,
     pub size: usize,
@@ -66,6 +67,11 @@ impl Section {
         }
     }
 
+    pub(crate) fn address(&self) -> usize {
+        let inner = self.inner.borrow();
+        inner.start
+    }
+
     pub(crate) fn set_address(&self, start: usize) {
         let mut inner = self.inner.borrow_mut();
         inner.start = start;
@@ -73,9 +79,10 @@ impl Section {
 
     pub(crate) fn set_address_aligned(&self, start: usize, alignment: usize) -> usize {
         let mut inner = self.inner.borrow_mut();
-        let start = (start + (alignment - 1)) & !(alignment - 1);
-        inner.start = start;
-        start
+        let aligned = (start + (alignment - 1)) & !(alignment - 1);
+        log::debug!("an aligned address for start {} is {}", aligned, aligned);
+        inner.start = aligned;
+        aligned
     }
 
     pub(crate) fn expand(&self, size: usize) {
@@ -97,7 +104,14 @@ impl Section {
 
 impl Display for Section {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}\t{}\t{}", self.name(), self.start(), self.size())
+        write!(
+            f,
+            "{}\t{}\t{} B\t(Ref: {:p})",
+            self.name(),
+            self.start(),
+            self.size(),
+            self
+        )
     }
 }
 

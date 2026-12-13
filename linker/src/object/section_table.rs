@@ -83,7 +83,6 @@ impl std::fmt::Display for MergedSectionTable {
     }
 }
 
-
 // ---------------- MergedSection Impl ------------------
 impl MergedSection {
     pub fn from_sections(name: String, sections: Vec<Rc<Section>>) -> MergedSection {

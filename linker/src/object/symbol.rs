@@ -1,8 +1,28 @@
 use super::Section;
 use std::{cell::RefCell, ops::BitOrAssign, rc::Rc, str::FromStr};
 
+/// Symbol is thin wrapper around SymbolCell
+/// SymbolCell is interior mutable type but Symbol's API abstracts borrow checking
+#[derive(Debug)]
+pub(crate) struct Symbol {
+    inner: RefCell<SymbolCell>,
+}
+
+#[derive(Debug)]
+pub(crate) struct SymbolCell {
+    pub name: String,
+    pub value: usize,
+    pub alignment: usize,
+    pub size: usize,
+    pub section_no: usize,
+    pub section: Option<Rc<Section>>,
+    pub flags: SymbolFlags,
+}
+
 #[derive(Debug)]
 pub(crate) struct SymbolFlags(u32);
+
+// ------------------- SymbolFlags Impl --------------------
 
 #[derive(Debug, thiserror::Error)]
 pub enum SymbolFlagsError {
@@ -12,7 +32,7 @@ pub enum SymbolFlagsError {
 
 impl SymbolFlags {
     pub(crate) const DEFINED: SymbolFlags = Self(1);
-    pub(crate) const UNDEFINED: SymbolFlags = Self(1 << 1);
+    pub(crate) const COMMON: SymbolFlags = Self(1 << 1);
 
     fn empty() -> Self {
         SymbolFlags(0)
@@ -41,7 +61,7 @@ impl FromStr for SymbolFlags {
         for c in s.chars() {
             match c {
                 'D' => flags |= SymbolFlags::DEFINED,
-                'U' => flags |= SymbolFlags::UNDEFINED,
+                'U' => flags |= SymbolFlags::COMMON,
                 _ => {
                     return Err(SymbolFlagsError::ParseError(c));
                 }
@@ -52,15 +72,12 @@ impl FromStr for SymbolFlags {
     }
 }
 
+// ------------------- Symbol Impl -----------------
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum SymbolError {
     #[error("symbol's section_no has not been resolved")]
     UnresolvedSection,
-}
-
-#[derive(Debug)]
-pub(crate) struct Symbol {
-    inner: RefCell<SymbolCell>,
 }
 
 impl Symbol {
@@ -83,6 +100,10 @@ impl Symbol {
         self.inner.borrow().value
     }
 
+    pub(crate) fn alignment(&self) -> usize {
+        self.inner.borrow().alignment
+    }
+
     pub(crate) fn section_no(&self) -> usize {
         self.inner.borrow().section_no
     }
@@ -96,7 +117,11 @@ impl Symbol {
     }
 
     pub(crate) fn is_undefined(&self) -> bool {
-        self.flags().contains(SymbolFlags::UNDEFINED)
+        self.flags().contains(SymbolFlags::COMMON)
+    }
+
+    pub(crate) fn set_value(&self, value: usize) {
+        self.inner.borrow_mut().value = value;
     }
 
     pub(crate) fn set_section(&self, section: Rc<Section>) {
@@ -105,27 +130,40 @@ impl Symbol {
 
     pub(crate) fn resolve_value(&self) -> Result<(), SymbolError> {
         let mut inner = self.inner.borrow_mut();
-        inner.value += inner
+        let section = inner
             .section
             .as_ref()
-            .ok_or(SymbolError::UnresolvedSection)?
-            .start();
+            .ok_or(SymbolError::UnresolvedSection)?;
+
+        let section_start = section.start();
+
+        log::debug!(
+            "resolving symbol `{}`; it's owner section {:p} starts at {}, old value is {}, new value is {}",
+            inner.name,
+            *section,
+            section_start,
+            inner.value,
+            inner.value + section_start
+        );
+        inner.value += section_start;
         Ok(())
     }
 }
 
 impl std::fmt::Display for Symbol {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}\t{}", self.name(), self.value())
-    }
-}
+        let section_ref = match self.section() {
+            Some(s) => format!("{:p}", &*s),
+            None => "unresolved".to_string(),
+        };
 
-#[derive(Debug)]
-pub(crate) struct SymbolCell {
-    pub name: String,
-    pub value: usize,
-    pub size: usize,
-    pub section_no: usize,
-    pub section: Option<Rc<Section>>,
-    pub flags: SymbolFlags,
+        write!(
+            f,
+            "{}\t{}\t{} B\t(SectionRef: {})",
+            self.name(),
+            self.value(),
+            self.size(),
+            section_ref,
+        )
+    }
 }

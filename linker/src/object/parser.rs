@@ -89,6 +89,12 @@ pub enum ParseError {
 
     #[error("invalid relocation type")]
     RelocationTypeError(#[from] RelocationTypeError),
+
+    #[error("insufficent section size for section {}", .0)]
+    SectionSizeInsufficient(usize),
+
+    #[error("common symbol `{}` cannot have nonzero section", .0)]
+    InvalidCommonSection(String),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -183,7 +189,7 @@ impl ObjectParser {
         let name = splits.next().ok_or(ParseError::InvalidSymbolName)?.into();
 
         let value = splits.next().ok_or(ParseError::InvalidSymbolValue)?.trim();
-        let value: usize = usize::from_str_radix(value, 16)?;
+        let mut value: usize = usize::from_str_radix(value, 16)?;
 
         let size = splits.next().ok_or(ParseError::InvalidSymbolSize)?.trim();
         let size: usize = usize::from_str_radix(size, 16)?;
@@ -197,9 +203,21 @@ impl ObjectParser {
         let flags = splits.next().ok_or(ParseError::InvalidSymbolFlags)?;
         let flags = SymbolFlags::from_str(flags)?;
 
+        // for COMMON symbols, value means alignment
+        // and they must have zero section no
+        let mut alignment = 0;
+        if flags.contains(SymbolFlags::COMMON) {
+            alignment = value;
+            value = 0;
+            if section_no != 0 {
+                return Err(ParseError::InvalidCommonSection(name));
+            }
+        }
+
         Ok(Symbol::from_cell(SymbolCell {
             name,
             value,
+            alignment,
             size,
             section_no,
             flags,

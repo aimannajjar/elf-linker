@@ -17,6 +17,7 @@ use crate::object::symbol::SymbolError;
 
 /// RelocatableObjectFile represent partial object file typically parsed from input file
 #[derive(Debug)]
+#[allow(dead_code)]
 pub(crate) struct RelocatableObjectFile {
     pub(crate) sections: Vec<Rc<Section>>,
     pub(crate) symbols: Vec<Rc<Symbol>>,
@@ -49,18 +50,6 @@ impl RelocatableObjectFile {
         let parser = ObjectParser::new(file);
         Ok(OpenObjectFile { parser })
     }
-
-    pub(crate) fn empty() -> Self {
-        RelocatableObjectFile {
-            sections: vec![],
-            symbols: vec![],
-            relocations: vec![],
-        }
-    }
-
-    pub(crate) fn add_section(&mut self, section: Section) {
-        self.sections.push(Rc::new(section));
-    }
 }
 
 impl Display for RelocatableObjectFile {
@@ -69,6 +58,11 @@ impl Display for RelocatableObjectFile {
         write!(f, "* Sections:\n")?;
         for s in self.sections.iter() {
             write!(f, "{}\n", *s)?;
+        }
+
+        write!(f, "* Symbol Table:\n")?;
+        for sym in &self.symbols {
+            write!(f, "{}\n", sym)?;
         }
         Ok(())
     }
@@ -97,12 +91,21 @@ impl OpenObjectFile {
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .map(|s| {
-                s.set_section(
-                    sections
+                if !s.flags().contains(SymbolFlags::COMMON) {
+                    let section = sections
                         .get(s.section_no())
                         .ok_or(ParseError::InvalidSectionNumber)?
-                        .clone(),
-                );
+                        .clone();
+                    let section_size = section.size();
+
+                    let min_size = s.size() + s.value();
+                    if min_size > section_size {
+                        return Err(ParseError::SectionSizeInsufficient(s.section_no()));
+                    }
+
+                    s.set_section(section);
+                }
+
                 Ok(Rc::new(s))
             })
             .collect::<Result<Vec<Rc<_>>, ParseError>>()?;
@@ -138,9 +141,6 @@ pub(crate) enum LinkedObjectError {
     #[error("multiple definitions found of {}", .0)]
     MultipleSymbolDefinitions(String),
 
-    #[error("symbol already resolved: {}", .0)]
-    SymbolAlreadyResolved(String),
-
     #[error("symbol resolution error")]
     SymbolResolveError(#[from] SymbolError),
 }
@@ -164,13 +164,16 @@ impl LinkedObjectFile {
         Ok(())
     }
 
-    pub(crate) fn add_section(&mut self, input_section: Section) -> Result<(), LinkedObjectError> {
+    pub(crate) fn add_section(
+        &mut self,
+        input_section: Rc<Section>,
+    ) -> Result<(), LinkedObjectError> {
         let section_table = self
             .section_table
             .as_mut()
             .ok_or(LinkedObjectError::AddAfterMerge)?;
 
-        section_table.insert(Rc::new(input_section));
+        section_table.insert(input_section);
 
         Ok(())
     }
@@ -192,7 +195,7 @@ impl LinkedObjectFile {
         for symbol in &input_object.symbols {
             let mut copied = symbol.clone();
 
-            // Handle duplicates (only allowed for UNDEFINED, e.g. common)
+            // Handle duplicates (only allowed for COMMON symobls)
             if let Some(prev) = self.symbol_table.get(&symbol.name()) {
                 // if both previously seen symbol and this one are non-common
                 // throw an eror
@@ -233,10 +236,17 @@ impl LinkedObjectFile {
         let mut acc = 0;
         for (_name, section) in section_table.sections.iter_mut() {
             acc = section.set_address_aligned(acc, alignment);
+            let mut inner_acc = acc;
             for sec in section.inner_sections.iter_mut() {
-                sec.set_address(acc);
-                acc += sec.size();
+                sec.set_address(inner_acc);
+                log::debug!(
+                    "setting inner section addr {} to {}",
+                    sec.name(),
+                    sec.address()
+                );
+                inner_acc += sec.size();
             }
+            log::debug!("acc now {}", acc);
             acc += section.size();
         }
 

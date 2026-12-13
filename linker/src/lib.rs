@@ -8,9 +8,11 @@ const PAGE_SIZE: usize = 1 << 12;
 
 pub struct Linker;
 
-// FIXME:
-//  wrong section_no in symbol value is not panicking
-//  updated section start is not reflected in Rc<Section> stored in the Symbol
+pub(crate) fn align_up(addr: usize, alignment: usize) -> usize {
+    (addr + (alignment - 1)) & !(alignment - 1)
+}
+
+// TODO: remove allow(dead_code) across project and check for dead code
 
 impl Linker {
     pub fn link(filename: &str) -> Result<()> {
@@ -21,22 +23,41 @@ impl Linker {
                 .context("failed to parse object file")?,
         );
 
+        println!("{}", input_object);
+
         let mut output_object = LinkedObjectFile::empty();
 
         output_object.add_input_object(&input_object)?;
 
         // Allocate storate for common symbols in .bss
-        let bss_common = Section::empty(".bss")
-            .flags(SectionFlags::READ | SectionFlags::WRITE | SectionFlags::ALLOC)
-            .build();
+        let bss_common = Rc::new(
+            Section::empty(".bss")
+                .flags(SectionFlags::READ | SectionFlags::WRITE | SectionFlags::ALLOC)
+                .build(),
+        );
 
         for (_, symbol) in &output_object.symbol_table {
-            if symbol.flags().contains(SymbolFlags::UNDEFINED) {
-                bss_common.expand(symbol.size());
-                // TODO set section of that symbol to this bss
+            if symbol.flags().contains(SymbolFlags::COMMON) {
+                log::debug!(
+                    "relocating undefined symbol `{}` to common .bss section {:p}",
+                    symbol.name(),
+                    &*bss_common
+                );
+
+                // pad .bss to properly align
+                let value = match symbol.alignment() {
+                    0 | 1 => symbol.value(),
+                    alignment => align_up(bss_common.size(), alignment),
+                };
+
+                let padding = bss_common.size() - value;
+                symbol.set_value(value);
+                symbol.set_section(bss_common.clone());
+                bss_common.expand(padding + symbol.size());
             }
         }
-        output_object.add_section(bss_common)?;
+        log::debug!("added {} B common .bss section", bss_common.size());
+        output_object.add_section(bss_common.clone())?;
 
         output_object.merge_sections()?;
         output_object.allocate_storage(PAGE_SIZE)?;

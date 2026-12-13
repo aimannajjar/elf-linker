@@ -1,7 +1,8 @@
 LINK
-3 1 1
-.text 1003 0 RP
-.data 4000 0 RWP
-.bss 5000 0 RW
+3 2 1
+.text 1000 0 RP
+.data 000 0 RWP
+.bss 100 0 RW
+unname 0 4 0 U
 name 0010 4 2 D
 1000 1 1 R4

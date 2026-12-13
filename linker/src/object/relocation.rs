@@ -4,6 +4,7 @@ use super::Section;
 use super::Symbol;
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct RelocationType(u32);
 
 #[derive(Debug, thiserror::Error)]
@@ -30,6 +31,7 @@ impl FromStr for RelocationType {
 }
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct Relocation {
     pub location: usize,
     pub section_no: usize,
