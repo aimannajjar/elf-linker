@@ -234,8 +234,12 @@ impl LinkedObjectFile {
             .ok_or(LinkedObjectError::AllocateBeforeMerge)?;
 
         let mut acc = 0;
-        for (_name, section) in section_table.sections.iter() {
+        for (_name, section) in section_table.sections.iter_mut() {
             acc = section.set_address_aligned(acc, alignment);
+            for sec in section.inner_sections.iter_mut() {
+                sec.set_address(acc);
+                acc += sec.size();
+            }
             acc += section.size();
         }
 
@@ -246,7 +250,8 @@ impl LinkedObjectFile {
     /// And then resolves their values (loc)
     pub(crate) fn resolve_symbol_values(&mut self) -> Result<(), LinkedObjectError> {
         for sym in self.symbol_table.values() {
-            sym.resolve_value().map_err(|e| LinkedObjectError::SymbolResolveError(e))?;
+            sym.resolve_value()
+                .map_err(|e| LinkedObjectError::SymbolResolveError(e))?;
         }
 
         Ok(())

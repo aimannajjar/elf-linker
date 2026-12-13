@@ -1,8 +1,5 @@
-use std::{cell::RefCell, ops::BitOrAssign, rc::Rc, str::FromStr};
-
-use crate::object::RelocatableObjectFile;
-
 use super::Section;
+use std::{cell::RefCell, ops::BitOrAssign, rc::Rc, str::FromStr};
 
 #[derive(Debug)]
 pub(crate) struct SymbolFlags(u32);
@@ -90,6 +87,10 @@ impl Symbol {
         self.inner.borrow().section_no
     }
 
+    pub(crate) fn section(&self) -> Option<Rc<Section>> {
+        self.inner.borrow().section.clone()
+    }
+
     pub(crate) fn flags(&self) -> SymbolFlags {
         self.inner.borrow().flags.clone()
     }
@@ -104,13 +105,11 @@ impl Symbol {
 
     pub(crate) fn resolve_value(&self) -> Result<(), SymbolError> {
         let mut inner = self.inner.borrow_mut();
-        println!("My section is {}", inner.section.as_ref().unwrap());
         inner.value += inner
             .section
             .as_ref()
             .ok_or(SymbolError::UnresolvedSection)?
             .start();
-        println!("My new value is {}", inner.value);
         Ok(())
     }
 }

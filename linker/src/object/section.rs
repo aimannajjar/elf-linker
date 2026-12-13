@@ -66,6 +66,11 @@ impl Section {
         }
     }
 
+    pub(crate) fn set_address(&self, start: usize) {
+        let mut inner = self.inner.borrow_mut();
+        inner.start = start;
+    }
+
     pub(crate) fn set_address_aligned(&self, start: usize, alignment: usize) -> usize {
         let mut inner = self.inner.borrow_mut();
         let start = (start + (alignment - 1)) & !(alignment - 1);

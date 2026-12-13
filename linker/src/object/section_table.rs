@@ -26,7 +26,7 @@ pub(crate) struct MergedSectionTable {
 pub(crate) struct MergedSection {
     // TODO: consider having metadata dervied via methods instead, except for addresses
     section: Section,
-    source_sections: Vec<Rc<Section>>,
+    pub(crate) inner_sections: Vec<Rc<Section>>,
 }
 
 // --------------- SectionTable Impl ----------------/
@@ -96,7 +96,7 @@ impl MergedSection {
                 .size(total_size)
                 .flags(SectionFlags::empty())
                 .build(),
-            source_sections: sections,
+            inner_sections: sections,
         }
     }
 

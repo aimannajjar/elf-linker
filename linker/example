@@ -3,5 +3,5 @@ LINK
 .text 1003 0 RP
 .data 4000 0 RWP
 .bss 5000 0 RW
-name 1000 1 1 D
+name 0010 4 2 D
 1000 1 1 R4

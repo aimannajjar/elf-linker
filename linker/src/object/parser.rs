@@ -6,7 +6,10 @@ use std::{
 };
 
 use crate::object::{
-    Relocation, relocation::{RelocationType, RelocationTypeError}, section::{Section, SectionFlags, SegmentFlagsError}, symbol::{Symbol, SymbolCell, SymbolFlags, SymbolFlagsError},
+    Relocation,
+    relocation::{RelocationType, RelocationTypeError},
+    section::{Section, SectionFlags, SegmentFlagsError},
+    symbol::{Symbol, SymbolCell, SymbolFlags, SymbolFlagsError},
 };
 
 #[derive(Debug)]
@@ -178,24 +181,18 @@ impl ObjectParser {
 
         let mut splits = line.split_whitespace();
         let name = splits.next().ok_or(ParseError::InvalidSymbolName)?.into();
-        let value: usize = splits
-            .next()
-            .ok_or(ParseError::InvalidSymbolValue)?
-            .trim()
-            .parse()?;
 
-        let size: usize = splits
-            .next()
-            .ok_or(ParseError::InvalidSymbolSize)?
-            .trim()
-            .parse()?;
+        let value = splits.next().ok_or(ParseError::InvalidSymbolValue)?.trim();
+        let value: usize = usize::from_str_radix(value, 16)?;
+
+        let size = splits.next().ok_or(ParseError::InvalidSymbolSize)?.trim();
+        let size: usize = usize::from_str_radix(size, 16)?;
 
         let section_no: usize = splits
             .next()
             .ok_or(ParseError::InvalidSectionNumber)?
             .trim()
             .parse()?;
-        println!("symbol {} section no is {}", name, section_no);
 
         let flags = splits.next().ok_or(ParseError::InvalidSymbolFlags)?;
         let flags = SymbolFlags::from_str(flags)?;
