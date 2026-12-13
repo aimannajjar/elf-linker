@@ -188,9 +188,6 @@ impl LinkedObjectFile {
             section_table.insert(section.clone())
         }
 
-        // TODO: resovle section_no into Section for each symbol
-        // probably need to validate input objects here by calling separate routine
-
         // add symbols to our table
         for symbol in &input_object.symbols {
             let mut copied = symbol.clone();
