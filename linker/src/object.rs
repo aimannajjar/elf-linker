@@ -4,16 +4,16 @@ mod section;
 mod section_table;
 mod symbol;
 
+use std::{cmp::Ordering, fmt::Display, fs::File, io, path::Path, rc::Rc};
+
 use indexmap::IndexMap;
+
+use crate::object::parser::{ObjectParser, ParseError};
+use crate::object::section_table::{MergedSectionTable, SectionTable};
+use crate::object::symbol::SymbolError;
 pub(crate) use relocation::Relocation;
 pub(crate) use section::{Section, SectionFlags};
 pub(crate) use symbol::{Symbol, SymbolFlags};
-
-use parser::{ObjectParser, ParseError};
-use section_table::{MergedSectionTable, SectionTable};
-use std::{cmp::Ordering, fmt::Display, fs::File, io, rc::Rc};
-
-use crate::object::symbol::SymbolError;
 
 /// RelocatableObjectFile represent partial object file typically parsed from input file
 #[derive(Debug)]
@@ -32,7 +32,7 @@ pub(crate) struct OpenObjectFile {
 }
 
 /// LinkedObjectFile represent an object composed of one or more relocatable object files
-pub(crate) struct LinkedObjectFile {
+pub struct LinkedObjectFile {
     // At a given point you can only have either section table or merge
     // typically during linkage you build up the section table
     // and once that is done, you merged them into merged section table
@@ -45,7 +45,7 @@ pub(crate) struct LinkedObjectFile {
 // -------------- RelocatableObjectFile Impl -------------------
 
 impl RelocatableObjectFile {
-    pub fn open(filename: &str) -> Result<OpenObjectFile, ObjectFileError> {
+    pub fn open(filename: &Path) -> Result<OpenObjectFile, ObjectFileError> {
         let file = File::open(filename)?;
         let parser = ObjectParser::new(file);
         Ok(OpenObjectFile { parser })
@@ -227,7 +227,7 @@ impl LinkedObjectFile {
     }
 
     // Go through sections and assign aligned addresses
-    pub fn allocate_storage(&mut self, alignment: usize) -> Result<(), LinkedObjectError> {
+    pub(crate) fn allocate_storage(&mut self, alignment: usize) -> Result<(), LinkedObjectError> {
         let section_table = self
             .merged_section_table
             .as_mut()
