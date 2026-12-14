@@ -1,9 +1,9 @@
 use std::num::ParseIntError;
 
-use crate::object::{relocation::RelocationTypeError, section::SectionFlagsError, symbol::SymbolFlagsError};
+use crate::{object::{relocation::RelocationTypeError, section::SectionFlagsError, symbol::SymbolFlagsError}, utils::ParseError};
 
 #[derive(Debug, thiserror::Error)]
-pub enum ParseError {
+pub enum ObjectError {
     #[error("reached end of file unexpectedly")]
     IOError(#[from] std::io::Error),
 
@@ -11,13 +11,13 @@ pub enum ParseError {
     InvalidMagic,
 
     #[error("invalid section count number")]
-    InvalidSegmentCount(ReadNumberError),
+    InvalidSegmentCount(ParseError),
 
     #[error("invalid symbols count number")]
-    InvalidSymbolCount(ReadNumberError),
+    InvalidSymbolCount(ParseError),
 
     #[error("invalid relocations count number")]
-    InvalidRelocationCount(ReadNumberError),
+    InvalidRelocationCount(ParseError),
 
     #[error("invalid section name")]
     InvalidSectionName,
@@ -69,17 +69,5 @@ pub enum ParseError {
 
     #[error("common symbol `{}` cannot have nonzero section", .0)]
     InvalidCommonSection(String),
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ReadNumberError {
-    #[error("invalid string")]
-    StringError(#[from] std::str::Utf8Error),
-
-    #[error("invalid number")]
-    InvalidNumber(#[from] ParseIntError),
-
-    #[error("invalid number")]
-    IOError(#[from] std::io::Error),
 }
 

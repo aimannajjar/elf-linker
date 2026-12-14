@@ -10,7 +10,7 @@ use std::{cmp::Ordering, fmt::Display, fs::File, io, path::Path, rc::Rc};
 use indexmap::IndexMap;
 
 use crate::object::parser::ObjectParser;
-use crate::object::error::ParseError;
+use crate::object::error::ObjectError;
 use crate::object::section_table::{MergedSectionTable, SectionTable};
 use crate::object::symbol::SymbolError;
 pub(crate) use relocation::Relocation;
@@ -78,7 +78,7 @@ pub enum ObjectFileError {
 }
 
 impl OpenObjectFile {
-    pub fn parse(mut self) -> Result<RelocatableObjectFile, ParseError> {
+    pub fn parse(mut self) -> Result<RelocatableObjectFile, ObjectError> {
         let header = self.parser.read_header()?;
 
         let sections: Vec<Rc<Section>> = (0..header.n_sections)
@@ -96,13 +96,13 @@ impl OpenObjectFile {
                 if !s.flags().contains(SymbolFlags::COMMON) {
                     let section = sections
                         .get(s.section_no())
-                        .ok_or(ParseError::InvalidSectionNumber)?
+                        .ok_or(ObjectError::InvalidSectionNumber)?
                         .clone();
                     let section_size = section.size();
 
                     let min_size = s.size() + s.value();
                     if min_size > section_size {
-                        return Err(ParseError::SectionSizeInsufficient(s.section_no()));
+                        return Err(ObjectError::SectionSizeInsufficient(s.section_no()));
                     }
 
                     s.set_section(section);
@@ -110,7 +110,7 @@ impl OpenObjectFile {
 
                 Ok(Rc::new(s))
             })
-            .collect::<Result<Vec<Rc<_>>, ParseError>>()?;
+            .collect::<Result<Vec<Rc<_>>, ObjectError>>()?;
 
         let relocations = (0..header.n_relocations)
             .map(|_| self.parser.read_relocation())

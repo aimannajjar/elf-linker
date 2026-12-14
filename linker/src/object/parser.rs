@@ -4,12 +4,15 @@ use std::{
     str::FromStr,
 };
 
-use crate::object::{
-    Relocation,
-    error::{ParseError, ReadNumberError},
-    relocation::RelocationType,
-    section::{Section, SectionFlags},
-    symbol::{Symbol, SymbolCell, SymbolFlags},
+use crate::{
+    object::{
+        Relocation,
+        error::ObjectError,
+        relocation::RelocationType,
+        section::{Section, SectionFlags},
+        symbol::{Symbol, SymbolCell, SymbolFlags},
+    },
+    utils::ParseUtils,
 };
 
 #[derive(Debug)]
@@ -35,27 +38,17 @@ impl ObjectParser {
         }
     }
 
-    fn read_ascii_number(&mut self) -> Result<usize, ReadNumberError> {
-        let mut count = [0u8; 2];
-        self.reader.read_exact(&mut count)?;
-        let _s = str::from_utf8(&count)?;
-        str::from_utf8(&count)?
-            .trim()
-            .parse::<usize>()
-            .map_err(|e| ReadNumberError::InvalidNumber(e))
-    }
-
-    pub(crate) fn read_section(&mut self) -> Result<Section, ParseError> {
+    pub(crate) fn read_section(&mut self) -> Result<Section, ObjectError> {
         let mut line = String::new();
         self.reader.read_line(&mut line)?;
 
         let mut split = line.split_whitespace();
-        let name = split.next().ok_or(ParseError::InvalidSectionName)?;
-        let len = split.next().ok_or(ParseError::InvalidSectionLength)?;
+        let name = split.next().ok_or(ObjectError::InvalidSectionName)?;
+        let len = split.next().ok_or(ObjectError::InvalidSectionLength)?;
         let len: usize = usize::from_str_radix(len, 16)?;
-        let start = split.next().ok_or(ParseError::InvalidSectionStart)?;
+        let start = split.next().ok_or(ObjectError::InvalidSectionStart)?;
         let start: usize = usize::from_str_radix(start, 16)?;
-        let flags = split.next().ok_or(ParseError::InvalidSectionFlags)?;
+        let flags = split.next().ok_or(ObjectError::InvalidSectionFlags)?;
         let flags = SectionFlags::from_str(flags)?;
 
         let section = Section::empty(name)
@@ -67,27 +60,27 @@ impl ObjectParser {
         Ok(section)
     }
 
-    pub(crate) fn read_relocation(&mut self) -> Result<Relocation, ParseError> {
+    pub(crate) fn read_relocation(&mut self) -> Result<Relocation, ObjectError> {
         let mut line = String::new();
         self.reader.read_line(&mut line)?;
 
         let mut splits = line.split_whitespace();
-        let location = splits.next().ok_or(ParseError::InvalidRelocation)?.trim();
+        let location = splits.next().ok_or(ObjectError::InvalidRelocation)?.trim();
         let location: usize = usize::from_str_radix(location, 16)?;
 
         let section_no: usize = splits
             .next()
-            .ok_or(ParseError::InvalidRelocation)?
+            .ok_or(ObjectError::InvalidRelocation)?
             .trim()
             .parse()?;
 
         let reference_no: usize = splits
             .next()
-            .ok_or(ParseError::InvalidRelocation)?
+            .ok_or(ObjectError::InvalidRelocation)?
             .trim()
             .parse()?;
 
-        let relocation_type = splits.next().ok_or(ParseError::InvalidRelocation)?;
+        let relocation_type = splits.next().ok_or(ObjectError::InvalidRelocation)?;
         let relocation_type = RelocationType::from_str(relocation_type)?;
 
         Ok(Relocation {
@@ -100,26 +93,26 @@ impl ObjectParser {
         })
     }
 
-    pub(crate) fn read_symbol(&mut self) -> Result<Symbol, ParseError> {
+    pub(crate) fn read_symbol(&mut self) -> Result<Symbol, ObjectError> {
         let mut line = String::new();
         self.reader.read_line(&mut line)?;
 
         let mut splits = line.split_whitespace();
-        let name = splits.next().ok_or(ParseError::InvalidSymbolName)?.into();
+        let name = splits.next().ok_or(ObjectError::InvalidSymbolName)?.into();
 
-        let value = splits.next().ok_or(ParseError::InvalidSymbolValue)?.trim();
+        let value = splits.next().ok_or(ObjectError::InvalidSymbolValue)?.trim();
         let mut value: usize = usize::from_str_radix(value, 16)?;
 
-        let size = splits.next().ok_or(ParseError::InvalidSymbolSize)?.trim();
+        let size = splits.next().ok_or(ObjectError::InvalidSymbolSize)?.trim();
         let size: usize = usize::from_str_radix(size, 16)?;
 
         let section_no: usize = splits
             .next()
-            .ok_or(ParseError::InvalidSectionNumber)?
+            .ok_or(ObjectError::InvalidSectionNumber)?
             .trim()
             .parse()?;
 
-        let flags = splits.next().ok_or(ParseError::InvalidSymbolFlags)?;
+        let flags = splits.next().ok_or(ObjectError::InvalidSymbolFlags)?;
         let flags = SymbolFlags::from_str(flags)?;
 
         // for COMMON symbols, value means alignment
@@ -129,7 +122,7 @@ impl ObjectParser {
             alignment = value;
             value = 0;
             if section_no != 0 {
-                return Err(ParseError::InvalidCommonSection(name));
+                return Err(ObjectError::InvalidCommonSection(name));
             }
         }
 
@@ -144,27 +137,24 @@ impl ObjectParser {
         }))
     }
 
-    pub(crate) fn read_header(&mut self) -> Result<ObjectHeader, ParseError> {
+    pub(crate) fn read_header(&mut self) -> Result<ObjectHeader, ObjectError> {
         let mut magic = [0u8; ObjectHeader::MAGIC_LENGTH];
         self.reader.read_exact(&mut magic)?;
 
         if magic != ObjectHeader::MAGIC {
-            return Err(ParseError::InvalidMagic);
+            return Err(ObjectError::InvalidMagic);
         }
 
         self.reader.seek_relative(1)?; // \n
 
-        let n_sections: usize = self
-            .read_ascii_number()
-            .map_err(|e| ParseError::InvalidSegmentCount(e))?;
+        let n_sections: usize = ParseUtils::read_ascii_number(&mut self.reader)
+            .map_err(|e| ObjectError::InvalidSegmentCount(e))?;
 
-        let n_symbols: usize = self
-            .read_ascii_number()
-            .map_err(|e| ParseError::InvalidSymbolCount(e))?;
+        let n_symbols: usize = ParseUtils::read_ascii_number(&mut self.reader)
+            .map_err(|e| ObjectError::InvalidSymbolCount(e))?;
 
-        let n_relocations: usize = self
-            .read_ascii_number()
-            .map_err(|e| ParseError::InvalidRelocationCount(e))?;
+        let n_relocations: usize = ParseUtils::read_ascii_number(&mut self.reader)
+            .map_err(|e| ObjectError::InvalidRelocationCount(e))?;
 
         Ok(ObjectHeader {
             n_sections,
