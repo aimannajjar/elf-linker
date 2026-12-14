@@ -63,8 +63,8 @@ impl Linker {
 
 
         // Read in libraries
-        for (i, library_path) in self.library_paths.iter().enumerate() {
-            let library = Rc::new(
+        for (_i, library_path) in self.library_paths.iter().enumerate() {
+            let _library = Rc::new(
                 Library::open(&library_path)
                     .context("failed to open object file: example")?
                     .parse()

@@ -1,0 +1,17 @@
+!<arch>
+/            ; member name 16 bytes padded with spaces , '/' is special meaning symbol index, header below is speical
+20           ; index payload size in bytes
+3            ; number of symbols in index
+1            ; -- offset[0]
+2            ; -- offset[1]
+2            ; -- offset[2]
+print\       ; -- symbol[0] 
+println\     ; -- symbol[1] 
+exit\        ; -- symbol[2] 
+3 2 1
+.text 1000 0 RP
+.data 000 0 RWP
+.bss 100 0 RW
+unname 0 4 0 U
+name 0010 4 2 D
+1000 1 1 R4
