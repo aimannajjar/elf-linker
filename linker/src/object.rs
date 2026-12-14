@@ -1,3 +1,4 @@
+mod error;
 mod parser;
 mod relocation;
 mod section;
@@ -8,7 +9,8 @@ use std::{cmp::Ordering, fmt::Display, fs::File, io, path::Path, rc::Rc};
 
 use indexmap::IndexMap;
 
-use crate::object::parser::{ObjectParser, ParseError};
+use crate::object::parser::ObjectParser;
+use crate::object::error::ParseError;
 use crate::object::section_table::{MergedSectionTable, SectionTable};
 use crate::object::symbol::SymbolError;
 pub(crate) use relocation::Relocation;

@@ -1,13 +1,16 @@
+mod parser;
+mod error;
+
 use std::{
     fs::File,
-    io::{self, BufReader, Read},
+    io::BufReader,
     path::Path,
-    str::Utf8Error,
 };
 
 use indexmap::IndexMap;
 
-use crate::object::RelocatableObjectFile;
+use crate::{library::error::LibraryError, object::RelocatableObjectFile};
+use crate::library::parser::LibraryParser;
 
 /// Represents a Library whose header has been parsed but not necessarily
 /// all member objects and symbols. To read those call respective methods on those struct.
@@ -40,25 +43,6 @@ pub(crate) struct OpenLibraryFile {
     parser: LibraryParser,
 }
 
-/// LibraryParser implementes parsing, it's internally used by
-/// OpenLibraryFile to obtain a concrete Library instance
-struct LibraryParser {
-    reader: BufReader<File>,
-    position: usize,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum LibraryError {
-    #[error("error while opening file: {}", .0)]
-    IOError(#[from] io::Error),
-
-    #[error("invalid magic header")]
-    InvalidMagicHeader,
-
-    #[error("error parsing string {}", .0)]
-    StringError(#[from] Utf8Error),
-}
-
 // --------------- Library Impl ---------------------
 impl Library {
     pub(crate) fn open(name: &Path) -> Result<OpenLibraryFile, LibraryError> {
@@ -82,38 +66,3 @@ impl OpenLibraryFile {
     }
 }
 
-// --------------- LibraryParser Impl --------------------
-impl LibraryParser {
-    const MAGIC: [u8; 8] = *b"!<arch>\n";
-
-    fn read_header(&mut self) -> Result<(), LibraryError> {
-        let mut buf = [0u8; 8];
-        self.reader.read_exact(&mut buf)?;
-        self.position += Self::MAGIC.len();
-
-        if buf != Self::MAGIC {
-            return Err(LibraryError::InvalidMagicHeader);
-        }
-
-        Ok(())
-    }
-
-    fn read_member(&mut self) -> Result<LibraryMember, LibraryError> {
-        let mut buf = [0u8; 16];
-        self.reader.read_exact(&mut buf)?;
-        let name = str::from_utf8(&buf)?;
-        let mut member_type = LibraryMemberType::Object;
-
-        // TODO: more robust check
-        if name.starts_with("/") {
-            member_type = LibraryMemberType::Object;
-        }
-
-        Ok(LibraryMember {
-            name: name.into(),
-            member_type,
-            offset: 0,
-            object_file: None,
-        })
-    }
-}

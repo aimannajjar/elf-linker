@@ -155,7 +155,7 @@ impl BitAnd for SectionFlags {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub enum SegmentFlagsError {
+pub enum SectionFlagsError {
     #[error("invalid section flag {}", .0)]
     ParseError(char),
 }
@@ -179,7 +179,7 @@ impl Display for SectionFlags {
 }
 
 impl FromStr for SectionFlags {
-    type Err = SegmentFlagsError;
+    type Err = SectionFlagsError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let mut flags = SectionFlags::empty();
@@ -189,7 +189,7 @@ impl FromStr for SectionFlags {
                 'W' => flags |= SectionFlags::WRITE,
                 'P' => flags |= SectionFlags::ALLOC,
                 _ => {
-                    return Err(SegmentFlagsError::ParseError(c));
+                    return Err(SectionFlagsError::ParseError(c));
                 }
             }
         }
