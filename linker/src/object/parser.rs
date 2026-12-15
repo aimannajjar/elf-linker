@@ -7,7 +7,7 @@ use std::{
 use crate::{
     object::{
         Relocation,
-        error::ObjectError,
+        error::RelocatableObjectError,
         relocation::RelocationType,
         section::{Section, SectionFlags},
         symbol::{Symbol, SymbolCell, SymbolFlags},
@@ -38,17 +38,17 @@ impl ObjectParser {
         }
     }
 
-    pub(crate) fn read_section(&mut self) -> Result<Section, ObjectError> {
+    pub(crate) fn read_section(&mut self) -> Result<Section, RelocatableObjectError> {
         let mut line = String::new();
         self.reader.read_line(&mut line)?;
 
         let mut split = line.split_whitespace();
-        let name = split.next().ok_or(ObjectError::InvalidSectionName)?;
-        let len = split.next().ok_or(ObjectError::InvalidSectionLength)?;
+        let name = split.next().ok_or(RelocatableObjectError::InvalidSectionName)?;
+        let len = split.next().ok_or(RelocatableObjectError::InvalidSectionLength)?;
         let len: usize = usize::from_str_radix(len, 16)?;
-        let start = split.next().ok_or(ObjectError::InvalidSectionStart)?;
+        let start = split.next().ok_or(RelocatableObjectError::InvalidSectionStart)?;
         let start: usize = usize::from_str_radix(start, 16)?;
-        let flags = split.next().ok_or(ObjectError::InvalidSectionFlags)?;
+        let flags = split.next().ok_or(RelocatableObjectError::InvalidSectionFlags)?;
         let flags = SectionFlags::from_str(flags)?;
 
         let section = Section::empty(name)
@@ -60,27 +60,27 @@ impl ObjectParser {
         Ok(section)
     }
 
-    pub(crate) fn read_relocation(&mut self) -> Result<Relocation, ObjectError> {
+    pub(crate) fn read_relocation(&mut self) -> Result<Relocation, RelocatableObjectError> {
         let mut line = String::new();
         self.reader.read_line(&mut line)?;
 
         let mut splits = line.split_whitespace();
-        let location = splits.next().ok_or(ObjectError::InvalidRelocation)?.trim();
+        let location = splits.next().ok_or(RelocatableObjectError::InvalidRelocation)?.trim();
         let location: usize = usize::from_str_radix(location, 16)?;
 
         let section_no: usize = splits
             .next()
-            .ok_or(ObjectError::InvalidRelocation)?
+            .ok_or(RelocatableObjectError::InvalidRelocation)?
             .trim()
             .parse()?;
 
         let reference_no: usize = splits
             .next()
-            .ok_or(ObjectError::InvalidRelocation)?
+            .ok_or(RelocatableObjectError::InvalidRelocation)?
             .trim()
             .parse()?;
 
-        let relocation_type = splits.next().ok_or(ObjectError::InvalidRelocation)?;
+        let relocation_type = splits.next().ok_or(RelocatableObjectError::InvalidRelocation)?;
         let relocation_type = RelocationType::from_str(relocation_type)?;
 
         Ok(Relocation {
@@ -93,26 +93,26 @@ impl ObjectParser {
         })
     }
 
-    pub(crate) fn read_symbol(&mut self) -> Result<Symbol, ObjectError> {
+    pub(crate) fn read_symbol(&mut self) -> Result<Symbol, RelocatableObjectError> {
         let mut line = String::new();
         self.reader.read_line(&mut line)?;
 
         let mut splits = line.split_whitespace();
-        let name = splits.next().ok_or(ObjectError::InvalidSymbolName)?.into();
+        let name = splits.next().ok_or(RelocatableObjectError::InvalidSymbolName)?.into();
 
-        let value = splits.next().ok_or(ObjectError::InvalidSymbolValue)?.trim();
+        let value = splits.next().ok_or(RelocatableObjectError::InvalidSymbolValue)?.trim();
         let mut value: usize = usize::from_str_radix(value, 16)?;
 
-        let size = splits.next().ok_or(ObjectError::InvalidSymbolSize)?.trim();
+        let size = splits.next().ok_or(RelocatableObjectError::InvalidSymbolSize)?.trim();
         let size: usize = usize::from_str_radix(size, 16)?;
 
         let section_no: usize = splits
             .next()
-            .ok_or(ObjectError::InvalidSectionNumber)?
+            .ok_or(RelocatableObjectError::InvalidSectionNumber)?
             .trim()
             .parse()?;
 
-        let flags = splits.next().ok_or(ObjectError::InvalidSymbolFlags)?;
+        let flags = splits.next().ok_or(RelocatableObjectError::InvalidSymbolFlags)?;
         let flags = SymbolFlags::from_str(flags)?;
 
         // for COMMON symbols, value means alignment
@@ -122,7 +122,7 @@ impl ObjectParser {
             alignment = value;
             value = 0;
             if section_no != 0 {
-                return Err(ObjectError::InvalidCommonSection(name));
+                return Err(RelocatableObjectError::InvalidCommonSection(name));
             }
         }
 
@@ -137,24 +137,24 @@ impl ObjectParser {
         }))
     }
 
-    pub(crate) fn read_header(&mut self) -> Result<ObjectHeader, ObjectError> {
+    pub(crate) fn read_header(&mut self) -> Result<ObjectHeader, RelocatableObjectError> {
         let mut magic = [0u8; ObjectHeader::MAGIC_LENGTH];
         self.reader.read_exact(&mut magic)?;
 
         if magic != ObjectHeader::MAGIC {
-            return Err(ObjectError::InvalidMagic);
+            return Err(RelocatableObjectError::InvalidMagic);
         }
 
         self.reader.seek_relative(1)?; // \n
 
-        let n_sections: usize = ParseUtils::read_ascii_number(&mut self.reader)
-            .map_err(|e| ObjectError::InvalidSegmentCount(e))?;
+        let n_sections: usize = ParseUtils::read_ascii_number(&mut self.reader, 2)
+            .map_err(|e| RelocatableObjectError::InvalidSegmentCount(e))?;
 
-        let n_symbols: usize = ParseUtils::read_ascii_number(&mut self.reader)
-            .map_err(|e| ObjectError::InvalidSymbolCount(e))?;
+        let n_symbols: usize = ParseUtils::read_ascii_number(&mut self.reader, 2)
+            .map_err(|e| RelocatableObjectError::InvalidSymbolCount(e))?;
 
-        let n_relocations: usize = ParseUtils::read_ascii_number(&mut self.reader)
-            .map_err(|e| ObjectError::InvalidRelocationCount(e))?;
+        let n_relocations: usize = ParseUtils::read_ascii_number(&mut self.reader, 2)
+            .map_err(|e| RelocatableObjectError::InvalidRelocationCount(e))?;
 
         Ok(ObjectHeader {
             n_sections,

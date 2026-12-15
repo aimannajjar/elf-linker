@@ -1,7 +1,6 @@
 use std::{
     fs::File,
-    io::{BufReader, Read},
-    num::ParseIntError,
+    io::{BufRead, BufReader, Read},
 };
 
 pub(crate) fn align_up(addr: usize, alignment: usize) -> usize {
@@ -13,8 +12,8 @@ pub enum ParseError {
     #[error("invalid string")]
     StringError(#[from] std::str::Utf8Error),
 
-    #[error("invalid number")]
-    InvalidNumber(#[from] ParseIntError),
+    #[error("invalid number: {}", .0)]
+    InvalidNumber(String),
 
     #[error("invalid number")]
     IOError(#[from] std::io::Error),
@@ -23,13 +22,33 @@ pub enum ParseError {
 pub(crate) struct ParseUtils;
 
 impl ParseUtils {
-    pub(crate) fn read_ascii_number(reader: &mut BufReader<File>) -> Result<usize, ParseError> {
-        let mut count = [0u8; 2];
-        reader.read_exact(&mut count)?;
-        let _s = str::from_utf8(&count)?;
-        str::from_utf8(&count)?
-            .trim()
+    const MAX_ASCII_NUM_LEN: usize = 2;
+
+    #[inline(always)]
+    pub(crate) fn read_ascii_number(
+        reader: &mut BufReader<File>,
+        len_bytes: usize,
+    ) -> Result<usize, ParseError> {
+        assert!(len_bytes <= Self::MAX_ASCII_NUM_LEN);
+        let mut count = [0u8; Self::MAX_ASCII_NUM_LEN];
+        reader.read_exact(&mut count[..len_bytes])?;
+        let s = str::from_utf8(&count[..len_bytes])?;
+        s.trim()
             .parse::<usize>()
-            .map_err(|e| ParseError::InvalidNumber(e))
+            .map_err(|_| ParseError::InvalidNumber(s.to_string()))
+    }
+
+    /// Read full line and discards comments (e.g. first ; and remainder)
+    pub(crate) fn read_line(reader: &mut BufReader<File>) -> Result<String, ParseError> {
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        line.truncate(line.find([' ', ';']).unwrap_or(line.len()));
+        Ok(line)
+    }
+
+    /// Consumes the remainder of the line the cursor is currently at
+    pub(crate) fn advance_line(reader: &mut BufReader<File>) -> Result<usize, ParseError> {
+        let mut _sink = String::new();
+        Ok(reader.read_line(&mut _sink)?)
     }
 }

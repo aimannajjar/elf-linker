@@ -47,34 +47,57 @@ impl Linker {
     pub fn link(self) -> Result<LinkedObjectFile> {
         let mut output_object = LinkedObjectFile::empty();
 
+        // --------------------
         // Read in input object files
-        for (i, object_path) in self.object_paths.iter().enumerate() {
+        for object_path in self.object_paths {
             let input_object = Rc::new(
                 RelocatableObjectFile::open(&object_path)
-                    .context("failed to open object file: example")?
+                    .context(format!(
+                        "failed to open object file: {}",
+                        object_path.to_string_lossy()
+                    ))?
                     .parse()
-                    .context("failed to parse object file")?,
+                    .context(format!(
+                        "failed to parse object file: {}",
+                        object_path.to_string_lossy()
+                    ))?,
             );
 
-            println!("---- INPUT OBJECT {} ------ \n{}", i, input_object);
+            println!("---- INPUT OBJECT {} ------", object_path.to_string_lossy());
+            println!("{}", input_object);
 
             output_object.add_input_object(&input_object)?;
         }
 
-
+        // --------------------
         // Read in libraries
-        for (_i, library_path) in self.library_paths.iter().enumerate() {
-            let _library = Rc::new(
+        for library_path in self.library_paths {
+            let library = Rc::new(
                 Library::open(&library_path)
-                    .context("failed to open object file: example")?
+                    .context(format!(
+                        "failed to open library file: {}",
+                        library_path.to_string_lossy()
+                    ))?
                     .parse()
-                    .context("failed to parse object file")?,
+                    .context(format!(
+                        "failed to parse library file: {}",
+                        library_path.to_string_lossy()
+                    ))?,
             );
 
-            // output_object.add_input_object(&library)?;
+            println!(
+                "-------- LIBRARY {} --------- ",
+                library_path.to_string_lossy()
+            );
+
+            println!("{}", library);
+
+            // --------------------
+            // Search library for unresolved symbols and load them
+            output_object.load_library(&*library)?;
         }
 
-
+        // --------------------
         // Allocate storate for common symbols in .bss
         let bss_common = Rc::new(
             Section::empty(".bss")

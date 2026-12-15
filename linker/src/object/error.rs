@@ -1,9 +1,17 @@
 use std::num::ParseIntError;
 
-use crate::{object::{relocation::RelocationTypeError, section::SectionFlagsError, symbol::SymbolFlagsError}, utils::ParseError};
+use crate::{
+    library::error::LibraryError,
+    object::{
+        relocation::RelocationTypeError,
+        section::SectionFlagsError,
+        symbol::{SymbolError, SymbolFlagsError},
+    },
+    utils::ParseError,
+};
 
 #[derive(Debug, thiserror::Error)]
-pub enum ObjectError {
+pub enum RelocatableObjectError {
     #[error("reached end of file unexpectedly")]
     IOError(#[from] std::io::Error),
 
@@ -71,3 +79,23 @@ pub enum ObjectError {
     InvalidCommonSection(String),
 }
 
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum LinkedObjectError {
+    #[error("cannot add more objects after merging section table")]
+    AddAfterMerge,
+
+    #[error("cannot allocate storage for sections before merging")]
+    AllocateBeforeMerge,
+
+    #[error("cannot merge sections more than once")]
+    AlreadyMerged,
+
+    #[error("multiple definitions found of {}", .0)]
+    MultipleSymbolDefinitions(String),
+
+    #[error("symbol resolution error")]
+    SymbolResolveError(#[from] SymbolError),
+
+    #[error("error while loading an object from library")]
+    LibraryObjectLoadError(#[from] LibraryError),
+}

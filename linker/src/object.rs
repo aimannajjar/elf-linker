@@ -5,12 +5,14 @@ mod section;
 mod section_table;
 mod symbol;
 
+use std::collections::HashSet;
 use std::{cmp::Ordering, fmt::Display, fs::File, io, path::Path, rc::Rc};
 
 use indexmap::IndexMap;
 
+use crate::library::Library;
+use crate::object::error::{LinkedObjectError, RelocatableObjectError};
 use crate::object::parser::ObjectParser;
-use crate::object::error::ObjectError;
 use crate::object::section_table::{MergedSectionTable, SectionTable};
 use crate::object::symbol::SymbolError;
 pub(crate) use relocation::Relocation;
@@ -42,6 +44,7 @@ pub struct LinkedObjectFile {
     pub(crate) merged_section_table: Option<MergedSectionTable>,
 
     pub(crate) symbol_table: IndexMap<String, Rc<Symbol>>,
+    pub(crate) undefined_symbols: HashSet<String>,
 }
 
 // -------------- RelocatableObjectFile Impl -------------------
@@ -78,7 +81,7 @@ pub enum ObjectFileError {
 }
 
 impl OpenObjectFile {
-    pub fn parse(mut self) -> Result<RelocatableObjectFile, ObjectError> {
+    pub fn parse(mut self) -> Result<RelocatableObjectFile, RelocatableObjectError> {
         let header = self.parser.read_header()?;
 
         let sections: Vec<Rc<Section>> = (0..header.n_sections)
@@ -93,16 +96,18 @@ impl OpenObjectFile {
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .map(|s| {
-                if !s.flags().contains(SymbolFlags::COMMON) {
+                if !s.is_undefined() && !s.is_common() {
                     let section = sections
                         .get(s.section_no())
-                        .ok_or(ObjectError::InvalidSectionNumber)?
+                        .ok_or(RelocatableObjectError::InvalidSectionNumber)?
                         .clone();
                     let section_size = section.size();
 
                     let min_size = s.size() + s.value();
                     if min_size > section_size {
-                        return Err(ObjectError::SectionSizeInsufficient(s.section_no()));
+                        return Err(RelocatableObjectError::SectionSizeInsufficient(
+                            s.section_no(),
+                        ));
                     }
 
                     s.set_section(section);
@@ -110,7 +115,7 @@ impl OpenObjectFile {
 
                 Ok(Rc::new(s))
             })
-            .collect::<Result<Vec<Rc<_>>, ObjectError>>()?;
+            .collect::<Result<Vec<Rc<_>>, RelocatableObjectError>>()?;
 
         let relocations = (0..header.n_relocations)
             .map(|_| self.parser.read_relocation())
@@ -129,30 +134,13 @@ impl OpenObjectFile {
 
 // -------------- LinkedObjectFile Impl -------------------
 
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum LinkedObjectError {
-    #[error("cannot add more objects after merging section table")]
-    AddAfterMerge,
-
-    #[error("cannot allocate storage for sections before merging")]
-    AllocateBeforeMerge,
-
-    #[error("cannot merge sections more than once")]
-    AlreadyMerged,
-
-    #[error("multiple definitions found of {}", .0)]
-    MultipleSymbolDefinitions(String),
-
-    #[error("symbol resolution error")]
-    SymbolResolveError(#[from] SymbolError),
-}
-
 impl LinkedObjectFile {
     pub(crate) fn empty() -> Self {
         LinkedObjectFile {
             section_table: Some(SectionTable::empty()),
             merged_section_table: None,
             symbol_table: IndexMap::new(),
+            undefined_symbols: HashSet::new(),
         }
     }
 
@@ -200,14 +188,14 @@ impl LinkedObjectFile {
             // Handle duplicates (only allowed for COMMON symobls)
             if let Some(prev) = self.symbol_table.get(&symbol.name()) {
                 // if both previously seen symbol and this one are non-common
-                // throw an eror
-                if !symbol.is_undefined() && !prev.is_undefined() {
+                // throw an error
+                if !symbol.is_common() && !prev.is_common() {
                     return Err(LinkedObjectError::MultipleSymbolDefinitions(
                         symbol.name().clone(),
                     ));
-                } else if symbol.is_undefined() != prev.is_undefined() {
+                } else if symbol.is_defined() || prev.is_defined() {
                     // if one of them is defined,  the defined one wins
-                    let defined = match prev.flags().contains(SymbolFlags::DEFINED) {
+                    let defined = match prev.is_defined() {
                         true => prev,
                         false => symbol,
                     };
@@ -222,13 +210,51 @@ impl LinkedObjectFile {
                 }
             }
 
-            self.symbol_table.insert(copied.name(), copied);
+            self.symbol_table.insert(copied.name(), copied.clone());
+            if copied.is_undefined() {
+                self.undefined_symbols.insert(copied.name());
+            }
         }
 
         Ok(())
     }
 
-    // Go through sections and assign aligned addresses
+    /// Load library if it is useful, i.e. if it defines any of our undefined symobls
+    pub(crate) fn load_library(&mut self, library: &Library) -> Result<(), LinkedObjectError> {
+        let found_symbols: Vec<_> = self
+            .undefined_symbols
+            .extract_if(|sym| {
+                println!("Does library contain {} ??? ", sym);
+                library.symbol_index().contains_key(sym)
+            })
+            .collect();
+
+        log::debug!("found the following symbols we need in library: {:?}", found_symbols);
+
+        // we're just getting the offsets of library members that define symbols we found above
+        // the scary chain only removes duplicates and unwraps Option<_> :)
+        // deduplication is done by grabbing the first member that defines a symbol, which is a
+        // typical linker behavior
+        let object_offsets: Vec<_> = found_symbols
+            .into_iter()
+            .map(|sym| library.symbol_index().get(&sym))
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|offset_list| offset_list.get(0).cloned())
+            .into_iter()
+            .flatten()
+            .collect();
+
+        for offset in object_offsets.into_iter() {
+            self.add_input_object(&*library.get_object_at(offset)?)?;
+        }
+
+        Ok(())
+    }
+
+    /// Scans sections and assign aligned addresses
     pub(crate) fn allocate_storage(&mut self, alignment: usize) -> Result<(), LinkedObjectError> {
         let section_table = self
             .merged_section_table

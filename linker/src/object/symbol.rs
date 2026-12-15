@@ -32,7 +32,8 @@ pub enum SymbolFlagsError {
 
 impl SymbolFlags {
     pub(crate) const DEFINED: SymbolFlags = Self(1);
-    pub(crate) const COMMON: SymbolFlags = Self(1 << 1);
+    pub(crate) const UNDEFINED: SymbolFlags = Self(1 << 1);
+    pub(crate) const COMMON: SymbolFlags = Self(1 << 2);
 
     fn empty() -> Self {
         SymbolFlags(0)
@@ -61,7 +62,8 @@ impl FromStr for SymbolFlags {
         for c in s.chars() {
             match c {
                 'D' => flags |= SymbolFlags::DEFINED,
-                'U' => flags |= SymbolFlags::COMMON,
+                'U' => flags |= SymbolFlags::UNDEFINED,
+                'C' => flags |= SymbolFlags::COMMON,
                 _ => {
                     return Err(SymbolFlagsError::ParseError(c));
                 }
@@ -117,7 +119,15 @@ impl Symbol {
     }
 
     pub(crate) fn is_undefined(&self) -> bool {
+        self.flags().contains(SymbolFlags::UNDEFINED)
+    }
+
+    pub(crate) fn is_common(&self) -> bool {
         self.flags().contains(SymbolFlags::COMMON)
+    }
+
+    pub(crate) fn is_defined(&self) -> bool {
+        self.flags().contains(SymbolFlags::DEFINED)
     }
 
     pub(crate) fn set_value(&self, value: usize) {
@@ -130,6 +140,7 @@ impl Symbol {
 
     pub(crate) fn resolve_value(&self) -> Result<(), SymbolError> {
         let mut inner = self.inner.borrow_mut();
+        log::debug!("trying to resolve symbol: '{}'", inner.name);
         let section = inner
             .section
             .as_ref()
@@ -138,7 +149,7 @@ impl Symbol {
         let section_start = section.start();
 
         log::debug!(
-            "resolving symbol `{}`; it's owner section {:p} starts at {}, old value is {}, new value is {}",
+            "resolved symbol `{}`; it's owner section {:p} starts at {}, old value is {}, new value is {}",
             inner.name,
             *section,
             section_start,
