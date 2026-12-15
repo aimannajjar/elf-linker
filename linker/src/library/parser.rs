@@ -1,22 +1,26 @@
 use std::io::Read;
-use std::ops::Neg;
 use std::{fs::File, io::BufReader};
 
 use indexmap::IndexMap;
 
 use crate::library::error::LibraryError;
-use crate::library::{LibraryMember, LibraryMemberPayload};
 use crate::utils::ParseUtils;
 
 /// LibraryParser implementes parsing, it's internally used by
 /// OpenLibraryFile to obtain a concrete Library instance
-pub(crate) struct LibraryParser {
-    pub(crate) reader: BufReader<File>,
+/// LibraryParser is intended to be short-lived, it borrows the buffer, parses symbol index
+/// and consumes it self to free the reference
+pub(crate) struct LibraryParser<'a> {
+    pub(crate) reader: &'a mut BufReader<File>,
 }
 
 // --------------- LibraryParser Impl --------------------
-impl LibraryParser {
+impl<'a> LibraryParser<'a> {
     const MAGIC: [u8; 8] = *b"!<arch>\n";
+
+    pub(crate) fn from_buffer(reader: &'a mut BufReader<File>) -> Self {
+        LibraryParser { reader }
+    }
 
     pub(crate) fn read_header(&mut self) -> Result<(), LibraryError> {
         let mut buf = [0u8; 8];
@@ -29,25 +33,21 @@ impl LibraryParser {
         Ok(())
     }
 
-    pub(crate) fn read_member(&mut self) -> Result<LibraryMember, LibraryError> {
+    pub(crate) fn read_symbol_index(mut self) -> Result<IndexMap<String, Vec<usize>>, LibraryError> {
         let name = ParseUtils::read_line(&mut self.reader)?;
 
         // TODO: more robust check
-        let payload = match name.as_str() {
-            "/" => LibraryMemberPayload::SymbolIndex(self.read_symbol_index()?),
-            _ => todo!(),
-        };
+        let index = match name.as_str() {
+            "/" => Ok(self.parse_symbol_index()?),
+            _ => Err(LibraryError::SymbolIndexNotFound),
+        }?;
 
-        Ok(LibraryMember {
-            name: name.into(),
-            object_cache: IndexMap::new(),
-            payload,
-        })
+        Ok(index)
     }
 
     /// Returns an map from symbol_name => (list of offsets)
     /// each offset represents line number where object content starts
-    fn read_symbol_index(&mut self) -> Result<IndexMap<String, Vec<usize>>, LibraryError> {
+    fn parse_symbol_index(&mut self) -> Result<IndexMap<String, Vec<usize>>, LibraryError> {
         let payload_size = ParseUtils::read_ascii_number(&mut self.reader, 2)?;
         log::debug!("symbol index header: payload size: {}", payload_size);
         ParseUtils::advance_line(&mut self.reader)?;

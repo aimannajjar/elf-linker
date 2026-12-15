@@ -1,13 +1,9 @@
 use std::num::ParseIntError;
 
 use crate::{
-    library::error::LibraryError,
-    object::{
-        relocation::RelocationTypeError,
-        section::SectionFlagsError,
-        symbol::{SymbolError, SymbolFlagsError},
-    },
-    utils::ParseError,
+    library::error::LibraryError, object::{
+        SymbolDefFlags, relocation::RelocationTypeError, section::SectionFlagsError, symbol::{SymbolError, SymbolFlagsError},
+    }, utils::ParseError,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -15,8 +11,8 @@ pub enum RelocatableObjectError {
     #[error("reached end of file unexpectedly")]
     IOError(#[from] std::io::Error),
 
-    #[error("invalid magic header")]
-    InvalidMagic,
+    #[error("invalid magic header: {}", .0)]
+    InvalidMagic(String),
 
     #[error("invalid section count number")]
     InvalidSegmentCount(ParseError),
@@ -90,7 +86,7 @@ pub(crate) enum LinkedObjectError {
     #[error("cannot merge sections more than once")]
     AlreadyMerged,
 
-    #[error("multiple definitions found of {}", .0)]
+    #[error("multiple definitions found of symbol `{}`", .0)]
     MultipleSymbolDefinitions(String),
 
     #[error("symbol resolution error")]
@@ -98,4 +94,7 @@ pub(crate) enum LinkedObjectError {
 
     #[error("error while loading an object from library")]
     LibraryObjectLoadError(#[from] LibraryError),
+
+    #[error("BUG: not resolver found for two symbols with def flags: {:?} and {:?}", .0, .1)]
+    ResolverUndefined(SymbolDefFlags, SymbolDefFlags),
 }

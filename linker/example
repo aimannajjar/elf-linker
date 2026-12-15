@@ -5,5 +5,5 @@ LINK
 .bss 100 0 RW
 unname 0 4 0 C
 print 0 4 0 U
-name 0010 4 2 D
+name 0010 8 2 D
 1000 1 1 R4

@@ -10,7 +10,7 @@ use crate::{
         error::RelocatableObjectError,
         relocation::RelocationType,
         section::{Section, SectionFlags},
-        symbol::{Symbol, SymbolCell, SymbolFlags},
+        symbol::{Symbol, SymbolCell, SymbolDefFlags},
     },
     utils::ParseUtils,
 };
@@ -27,15 +27,13 @@ impl ObjectHeader {
     const MAGIC_LENGTH: usize = ObjectHeader::MAGIC.len();
 }
 
-pub struct ObjectParser {
-    reader: BufReader<File>,
+pub struct ObjectParser<'a> {
+    reader: &'a mut BufReader<File>,
 }
 
-impl ObjectParser {
-    pub fn new(file: File) -> Self {
-        ObjectParser {
-            reader: BufReader::new(file),
-        }
+impl<'a> ObjectParser<'a> {
+    pub fn from_buffer(reader: &'a mut BufReader<File>) -> Self {
+        ObjectParser { reader }
     }
 
     pub(crate) fn read_section(&mut self) -> Result<Section, RelocatableObjectError> {
@@ -43,12 +41,20 @@ impl ObjectParser {
         self.reader.read_line(&mut line)?;
 
         let mut split = line.split_whitespace();
-        let name = split.next().ok_or(RelocatableObjectError::InvalidSectionName)?;
-        let len = split.next().ok_or(RelocatableObjectError::InvalidSectionLength)?;
+        let name = split
+            .next()
+            .ok_or(RelocatableObjectError::InvalidSectionName)?;
+        let len = split
+            .next()
+            .ok_or(RelocatableObjectError::InvalidSectionLength)?;
         let len: usize = usize::from_str_radix(len, 16)?;
-        let start = split.next().ok_or(RelocatableObjectError::InvalidSectionStart)?;
+        let start = split
+            .next()
+            .ok_or(RelocatableObjectError::InvalidSectionStart)?;
         let start: usize = usize::from_str_radix(start, 16)?;
-        let flags = split.next().ok_or(RelocatableObjectError::InvalidSectionFlags)?;
+        let flags = split
+            .next()
+            .ok_or(RelocatableObjectError::InvalidSectionFlags)?;
         let flags = SectionFlags::from_str(flags)?;
 
         let section = Section::empty(name)
@@ -65,7 +71,10 @@ impl ObjectParser {
         self.reader.read_line(&mut line)?;
 
         let mut splits = line.split_whitespace();
-        let location = splits.next().ok_or(RelocatableObjectError::InvalidRelocation)?.trim();
+        let location = splits
+            .next()
+            .ok_or(RelocatableObjectError::InvalidRelocation)?
+            .trim();
         let location: usize = usize::from_str_radix(location, 16)?;
 
         let section_no: usize = splits
@@ -80,7 +89,9 @@ impl ObjectParser {
             .trim()
             .parse()?;
 
-        let relocation_type = splits.next().ok_or(RelocatableObjectError::InvalidRelocation)?;
+        let relocation_type = splits
+            .next()
+            .ok_or(RelocatableObjectError::InvalidRelocation)?;
         let relocation_type = RelocationType::from_str(relocation_type)?;
 
         Ok(Relocation {
@@ -98,12 +109,21 @@ impl ObjectParser {
         self.reader.read_line(&mut line)?;
 
         let mut splits = line.split_whitespace();
-        let name = splits.next().ok_or(RelocatableObjectError::InvalidSymbolName)?.into();
+        let name = splits
+            .next()
+            .ok_or(RelocatableObjectError::InvalidSymbolName)?
+            .into();
 
-        let value = splits.next().ok_or(RelocatableObjectError::InvalidSymbolValue)?.trim();
+        let value = splits
+            .next()
+            .ok_or(RelocatableObjectError::InvalidSymbolValue)?
+            .trim();
         let mut value: usize = usize::from_str_radix(value, 16)?;
 
-        let size = splits.next().ok_or(RelocatableObjectError::InvalidSymbolSize)?.trim();
+        let size = splits
+            .next()
+            .ok_or(RelocatableObjectError::InvalidSymbolSize)?
+            .trim();
         let size: usize = usize::from_str_radix(size, 16)?;
 
         let section_no: usize = splits
@@ -112,13 +132,15 @@ impl ObjectParser {
             .trim()
             .parse()?;
 
-        let flags = splits.next().ok_or(RelocatableObjectError::InvalidSymbolFlags)?;
-        let flags = SymbolFlags::from_str(flags)?;
+        let flags = splits
+            .next()
+            .ok_or(RelocatableObjectError::InvalidSymbolFlags)?;
+        let flags = SymbolDefFlags::from_str(flags)?;
 
         // for COMMON symbols, value means alignment
         // and they must have zero section no
         let mut alignment = 0;
-        if flags.contains(SymbolFlags::COMMON) {
+        if flags.contains(SymbolDefFlags::COMMON) {
             alignment = value;
             value = 0;
             if section_no != 0 {
@@ -142,7 +164,9 @@ impl ObjectParser {
         self.reader.read_exact(&mut magic)?;
 
         if magic != ObjectHeader::MAGIC {
-            return Err(RelocatableObjectError::InvalidMagic);
+            return Err(RelocatableObjectError::InvalidMagic(
+                String::from_utf8_lossy(&magic).to_string(),
+            ));
         }
 
         self.reader.seek_relative(1)?; // \n

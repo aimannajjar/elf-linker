@@ -1,12 +1,14 @@
-mod error;
+pub(crate) mod error;
 mod parser;
 mod relocation;
 mod section;
 mod section_table;
 mod symbol;
 
-use std::collections::HashSet;
-use std::{cmp::Ordering, fmt::Display, fs::File, io, path::Path, rc::Rc};
+use std::collections::{HashMap, HashSet};
+use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::sync::LazyLock;
+use std::{cmp::Ordering, fmt::Display, fs::File, path::Path, rc::Rc};
 
 use indexmap::IndexMap;
 
@@ -16,26 +18,19 @@ use crate::object::parser::ObjectParser;
 use crate::object::section_table::{MergedSectionTable, SectionTable};
 pub(crate) use relocation::Relocation;
 pub(crate) use section::{Section, SectionFlags};
-pub(crate) use symbol::{Symbol, SymbolFlags};
+pub(crate) use symbol::{Symbol, SymbolDefFlags};
 
 /// RelocatableObjectFile represent partial object file typically parsed from input file
 #[derive(Debug)]
 #[allow(dead_code)]
-pub(crate) struct RelocatableObjectFile {
+pub(crate) struct RelocatableObject {
     pub(crate) sections: Vec<Rc<Section>>,
     pub(crate) symbols: Vec<Rc<Symbol>>,
     pub(crate) relocations: Vec<Rc<Relocation>>,
 }
 
-/// A handle to an open object file, this can be obtained by calling
-/// [RelocatableObjectFile::open()]
-/// Provides parsing API
-pub(crate) struct OpenObjectFile {
-    parser: ObjectParser,
-}
-
 /// LinkedObjectFile represent an object composed of one or more relocatable object files
-pub struct LinkedObjectFile {
+pub struct LinkedObject {
     // At a given point you can only have either section table or merge
     // typically during linkage you build up the section table
     // and once that is done, you merged them into merged section table
@@ -48,50 +43,38 @@ pub struct LinkedObjectFile {
 
 // -------------- RelocatableObjectFile Impl -------------------
 
-impl RelocatableObjectFile {
-    pub fn open(filename: &Path) -> Result<OpenObjectFile, ObjectFileError> {
-        let file = File::open(filename)?;
-        let parser = ObjectParser::new(file);
-        Ok(OpenObjectFile { parser })
+impl RelocatableObject {
+    pub fn from_path(filename: &Path) -> Result<Self, RelocatableObjectError> {
+        Self::parse(&mut BufReader::new(File::open(filename)?))
     }
-}
 
-impl Display for RelocatableObjectFile {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "RELOCATABLE OBJECT:\n")?;
-        write!(f, "* Sections:\n")?;
-        for s in self.sections.iter() {
-            write!(f, "{}\n", *s)?;
+    pub fn from_buffer_offset(
+        reader: &mut BufReader<File>,
+        offset: u64,
+    ) -> Result<Self, RelocatableObjectError> {
+        // TODO: switch to bytes
+        // reader.seek(SeekFrom::Start(offset));
+        reader.seek(SeekFrom::Start(0))?;
+        let mut _sink = String::new();
+        for _ in 0..offset {
+            reader.read_line(&mut _sink)?;
         }
-
-        write!(f, "* Symbol Table:\n")?;
-        for sym in &self.symbols {
-            write!(f, "{}\n", sym)?;
-        }
-        Ok(())
+        Self::parse(reader)
     }
-}
 
-// -------------- OpenObjectFile Impl -------------------
-#[derive(Debug, thiserror::Error)]
-pub enum ObjectFileError {
-    #[error("Could not open file")]
-    OpenError(#[from] io::Error),
-}
-
-impl OpenObjectFile {
-    pub fn parse(mut self) -> Result<RelocatableObjectFile, RelocatableObjectError> {
-        let header = self.parser.read_header()?;
+    fn parse(reader: &mut BufReader<File>) -> Result<RelocatableObject, RelocatableObjectError> {
+        let mut parser = ObjectParser::from_buffer(reader);
+        let header = parser.read_header()?;
 
         let sections: Vec<Rc<Section>> = (0..header.n_sections)
-            .map(|_| self.parser.read_section())
+            .map(|_| parser.read_section())
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .map(|s| Rc::new(s))
             .collect();
 
         let symbols = (0..header.n_symbols)
-            .map(|_| self.parser.read_symbol())
+            .map(|_| parser.read_symbol())
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .map(|s| {
@@ -117,13 +100,13 @@ impl OpenObjectFile {
             .collect::<Result<Vec<Rc<_>>, RelocatableObjectError>>()?;
 
         let relocations = (0..header.n_relocations)
-            .map(|_| self.parser.read_relocation())
+            .map(|_| parser.read_relocation())
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .map(|s| Rc::new(s))
             .collect();
 
-        Ok(RelocatableObjectFile {
+        Ok(RelocatableObject {
             sections,
             symbols,
             relocations,
@@ -131,11 +114,26 @@ impl OpenObjectFile {
     }
 }
 
-// -------------- LinkedObjectFile Impl -------------------
+impl Display for RelocatableObject {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "RELOCATABLE OBJECT:\n")?;
+        write!(f, "* Sections:\n")?;
+        for s in self.sections.iter() {
+            write!(f, "{}\n", *s)?;
+        }
 
-impl LinkedObjectFile {
+        write!(f, "* Symbol Table:\n")?;
+        for sym in &self.symbols {
+            write!(f, "{}\n", sym)?;
+        }
+        Ok(())
+    }
+}
+
+// -------------- LinkedObjectFile Impl -------------------
+impl LinkedObject {
     pub(crate) fn empty() -> Self {
-        LinkedObjectFile {
+        LinkedObject {
             section_table: Some(SectionTable::empty()),
             merged_section_table: None,
             symbol_table: IndexMap::new(),
@@ -169,7 +167,7 @@ impl LinkedObjectFile {
 
     pub(crate) fn add_input_object(
         &mut self,
-        input_object: &RelocatableObjectFile,
+        input_object: &RelocatableObject,
     ) -> Result<(), LinkedObjectError> {
         let section_table = self
             .section_table
@@ -184,29 +182,9 @@ impl LinkedObjectFile {
         for symbol in &input_object.symbols {
             let mut copied = symbol.clone();
 
-            // Handle duplicates (only allowed for COMMON symobls)
+            // Handle duplicates
             if let Some(prev) = self.symbol_table.get(&symbol.name()) {
-                // if both previously seen symbol and this one are non-common
-                // throw an error
-                if !symbol.is_common() && !prev.is_common() {
-                    return Err(LinkedObjectError::MultipleSymbolDefinitions(
-                        symbol.name().clone(),
-                    ));
-                } else if symbol.is_defined() || prev.is_defined() {
-                    // if one of them is defined,  the defined one wins
-                    let defined = match prev.is_defined() {
-                        true => prev,
-                        false => symbol,
-                    };
-                    copied = (*defined).clone();
-                } else {
-                    // if both are undefined, we pick the larger one
-                    let bigger = match symbol.size().cmp(&prev.size()) {
-                        Ordering::Greater => symbol,
-                        _ => prev,
-                    };
-                    copied = (*bigger).clone();
-                }
+                copied = Self::resolve_duplicates(prev.clone(), symbol.clone())?;
             }
 
             self.symbol_table.insert(copied.name(), copied.clone());
@@ -219,16 +197,16 @@ impl LinkedObjectFile {
     }
 
     /// Load library if it is useful, i.e. if it defines any of our undefined symobls
-    pub(crate) fn load_library(&mut self, library: &Library) -> Result<(), LinkedObjectError> {
+    pub(crate) fn load_library(&mut self, library: &mut Library) -> Result<(), LinkedObjectError> {
         let found_symbols: Vec<_> = self
             .undefined_symbols
-            .extract_if(|sym| {
-                println!("Does library contain {} ??? ", sym);
-                library.symbol_index().contains_key(sym)
-            })
+            .extract_if(|sym| library.symbol_index.contains_key(sym))
             .collect();
 
-        log::debug!("found the following symbols we need in library: {:?}", found_symbols);
+        log::debug!(
+            "found the following symbols we need in library: {:?}",
+            found_symbols
+        );
 
         // we're just getting the offsets of library members that define symbols we found above
         // the scary chain only removes duplicates and unwraps Option<_> :)
@@ -236,7 +214,7 @@ impl LinkedObjectFile {
         // typical linker behavior
         let object_offsets: Vec<_> = found_symbols
             .into_iter()
-            .map(|sym| library.symbol_index().get(&sym))
+            .map(|sym| library.symbol_index.get(&sym))
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
@@ -290,9 +268,129 @@ impl LinkedObjectFile {
 
         Ok(())
     }
+
+    fn resolve_duplicates(
+        first: Rc<Symbol>,
+        second: Rc<Symbol>,
+    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+        type ResolutionFn = fn(Rc<Symbol>, Rc<Symbol>) -> Result<Rc<Symbol>, LinkedObjectError>;
+        static VTABLE: LazyLock<HashMap<SymbolDefFlags, ResolutionFn>> = LazyLock::new(|| {
+            let mut map = HashMap::new();
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::COMMON | SymbolDefFlags::COMMON,
+                    LinkedObject::resolve_two_commons as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::COMMON | SymbolDefFlags::UNDEFINED,
+                    LinkedObject::resolve_using_common as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::DEFINED | SymbolDefFlags::UNDEFINED,
+                    LinkedObject::resolve_using_defined as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::UNDEFINED | SymbolDefFlags::UNDEFINED,
+                    LinkedObject::resolve_two_undefined as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::DEFINED | SymbolDefFlags::DEFINED,
+                    LinkedObject::resolve_two_defined as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::DEFINED | SymbolDefFlags::COMMON,
+                    LinkedObject::resolve_using_defined as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            map
+        });
+
+        let combined = first.flags() | second.flags();
+        let resolver = VTABLE
+            .get(&combined)
+            .ok_or_else(|| LinkedObjectError::ResolverUndefined(first.flags(), second.flags()))?;
+        Ok(resolver(first, second)?)
+    }
+
+    fn resolve_two_commons(
+        first: Rc<Symbol>,
+        second: Rc<Symbol>,
+    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+        assert!(first.is_common() && second.is_common());
+
+        // if both are common, we pick the larger one
+        let bigger = match first.size().cmp(&second.size()) {
+            Ordering::Greater => first,
+            _ => second,
+        };
+        Ok(bigger)
+    }
+
+    fn resolve_two_undefined(
+        first: Rc<Symbol>,
+        second: Rc<Symbol>,
+    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+        assert!(first.is_undefined() && second.is_undefined());
+        Ok(first)
+    }
+
+    fn resolve_two_defined(
+        first: Rc<Symbol>,
+        second: Rc<Symbol>,
+    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+        assert!(first.is_defined() && second.is_defined());
+        Err(LinkedObjectError::MultipleSymbolDefinitions(first.name()))
+    }
+
+    fn resolve_using_defined(
+        first: Rc<Symbol>,
+        second: Rc<Symbol>,
+    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+        assert!(first.is_defined() != second.is_defined());
+        if first.is_defined() {
+            Ok(first)
+        } else {
+            Ok(second)
+        }
+    }
+
+    fn resolve_using_common(
+        first: Rc<Symbol>,
+        second: Rc<Symbol>,
+    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+        assert!(first.is_common() != second.is_common());
+        if first.is_common() {
+            Ok(first)
+        } else {
+            Ok(second)
+        }
+    }
 }
 
-impl std::fmt::Display for LinkedObjectFile {
+impl std::fmt::Display for LinkedObject {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "[LINKED OBJECT]\n")?;
 

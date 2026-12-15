@@ -1,6 +1,6 @@
 use std::{io, str::Utf8Error};
 
-use crate::utils::ParseError;
+use crate::{object::error::RelocatableObjectError, utils::ParseError};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LibraryError {
@@ -24,4 +24,7 @@ pub(crate) enum LibraryError {
 
     #[error("error while parsing symbol index name: {}", .0)]
     SymbolIndexNameParseError(ParseError),
+
+    #[error("error while reading library member object")]
+    ReadObjectError(#[from] RelocatableObjectError),
 }

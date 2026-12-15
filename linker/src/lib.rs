@@ -7,7 +7,7 @@ use std::{path::PathBuf, rc::Rc};
 use anyhow::{Context, Result};
 
 use crate::library::Library;
-use crate::object::{LinkedObjectFile, RelocatableObjectFile, Section, SectionFlags, SymbolFlags};
+use crate::object::{LinkedObject, RelocatableObject, Section, SectionFlags, SymbolDefFlags};
 use crate::utils::align_up;
 
 // TODO: make it configurable, currently used for aligning segments only
@@ -44,19 +44,18 @@ impl Linker {
         self
     }
 
-    pub fn link(self) -> Result<LinkedObjectFile> {
-        let mut output_object = LinkedObjectFile::empty();
+    pub fn link(self) -> Result<LinkedObject> {
+        let mut output_object = LinkedObject::empty();
 
         // --------------------
         // Read in input object files
         for object_path in self.object_paths {
             let input_object = Rc::new(
-                RelocatableObjectFile::open(&object_path)
+                RelocatableObject::from_path(&object_path)
                     .context(format!(
                         "failed to open object file: {}",
                         object_path.to_string_lossy()
-                    ))?
-                    .parse()
+                    ))
                     .context(format!(
                         "failed to parse object file: {}",
                         object_path.to_string_lossy()
@@ -72,18 +71,16 @@ impl Linker {
         // --------------------
         // Read in libraries
         for library_path in self.library_paths {
-            let library = Rc::new(
-                Library::open(&library_path)
-                    .context(format!(
-                        "failed to open library file: {}",
-                        library_path.to_string_lossy()
-                    ))?
-                    .parse()
-                    .context(format!(
-                        "failed to parse library file: {}",
-                        library_path.to_string_lossy()
-                    ))?,
-            );
+            let mut library = Library::open(&library_path)
+                .context(format!(
+                    "failed to open library file: {}",
+                    library_path.to_string_lossy()
+                ))?
+                .parse()
+                .context(format!(
+                    "failed to parse library file: {}",
+                    library_path.to_string_lossy()
+                ))?;
 
             println!(
                 "-------- LIBRARY {} --------- ",
@@ -94,7 +91,7 @@ impl Linker {
 
             // --------------------
             // Search library for unresolved symbols and load them
-            output_object.load_library(&*library)?;
+            output_object.load_library(&mut library)?;
         }
 
         // --------------------
@@ -106,7 +103,7 @@ impl Linker {
         );
 
         for (_, symbol) in &output_object.symbol_table {
-            if symbol.flags().contains(SymbolFlags::COMMON) {
+            if symbol.flags().contains(SymbolDefFlags::COMMON) {
                 log::debug!(
                     "relocating undefined symbol `{}` to common .bss section {:p}",
                     symbol.name(),

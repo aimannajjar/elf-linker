@@ -1,5 +1,10 @@
 use super::Section;
-use std::{cell::RefCell, ops::BitOrAssign, rc::Rc, str::FromStr};
+use std::{
+    cell::RefCell,
+    ops::{BitOr, BitOrAssign},
+    rc::Rc,
+    str::FromStr,
+};
 
 /// Symbol is thin wrapper around SymbolCell
 /// SymbolCell is interior mutable type but Symbol's API abstracts borrow checking
@@ -16,11 +21,11 @@ pub(crate) struct SymbolCell {
     pub size: usize,
     pub section_no: usize,
     pub section: Option<Rc<Section>>,
-    pub flags: SymbolFlags,
+    pub flags: SymbolDefFlags,
 }
 
-#[derive(Debug)]
-pub(crate) struct SymbolFlags(u32);
+#[derive(Debug, Hash, Eq, PartialEq)]
+pub(crate) struct SymbolDefFlags(u32);
 
 // ------------------- SymbolFlags Impl --------------------
 
@@ -30,40 +35,48 @@ pub enum SymbolFlagsError {
     ParseError(char),
 }
 
-impl SymbolFlags {
-    pub(crate) const DEFINED: SymbolFlags = Self(1);
-    pub(crate) const UNDEFINED: SymbolFlags = Self(1 << 1);
-    pub(crate) const COMMON: SymbolFlags = Self(1 << 2);
+impl SymbolDefFlags {
+    pub(crate) const DEFINED: SymbolDefFlags = Self(1);
+    pub(crate) const UNDEFINED: SymbolDefFlags = Self(1 << 1);
+    pub(crate) const COMMON: SymbolDefFlags = Self(1 << 2);
 
     fn empty() -> Self {
-        SymbolFlags(0)
+        SymbolDefFlags(0)
     }
 
     fn clone(&self) -> Self {
-        SymbolFlags(self.0)
+        SymbolDefFlags(self.0)
     }
 
-    pub(crate) fn contains(&self, flags: SymbolFlags) -> bool {
+    pub(crate) fn contains(&self, flags: SymbolDefFlags) -> bool {
         self.0 & flags.0 != 0
     }
 }
 
-impl BitOrAssign for SymbolFlags {
+impl BitOrAssign for SymbolDefFlags {
     fn bitor_assign(&mut self, rhs: Self) {
         self.0 |= rhs.0;
     }
 }
 
-impl FromStr for SymbolFlags {
+impl BitOr for SymbolDefFlags {
+    type Output = Self;
+
+    fn bitor(self, rhs: Self) -> Self::Output {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl FromStr for SymbolDefFlags {
     type Err = SymbolFlagsError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let mut flags = SymbolFlags::empty();
+        let mut flags = SymbolDefFlags::empty();
         for c in s.chars() {
             match c {
-                'D' => flags |= SymbolFlags::DEFINED,
-                'U' => flags |= SymbolFlags::UNDEFINED,
-                'C' => flags |= SymbolFlags::COMMON,
+                'D' => flags |= SymbolDefFlags::DEFINED,
+                'U' => flags |= SymbolDefFlags::UNDEFINED,
+                'C' => flags |= SymbolDefFlags::COMMON,
                 _ => {
                     return Err(SymbolFlagsError::ParseError(c));
                 }
@@ -114,20 +127,20 @@ impl Symbol {
         self.inner.borrow().section.clone()
     }
 
-    pub(crate) fn flags(&self) -> SymbolFlags {
+    pub(crate) fn flags(&self) -> SymbolDefFlags {
         self.inner.borrow().flags.clone()
     }
 
     pub(crate) fn is_undefined(&self) -> bool {
-        self.flags().contains(SymbolFlags::UNDEFINED)
+        self.flags().contains(SymbolDefFlags::UNDEFINED)
     }
 
     pub(crate) fn is_common(&self) -> bool {
-        self.flags().contains(SymbolFlags::COMMON)
+        self.flags().contains(SymbolDefFlags::COMMON)
     }
 
     pub(crate) fn is_defined(&self) -> bool {
-        self.flags().contains(SymbolFlags::DEFINED)
+        self.flags().contains(SymbolDefFlags::DEFINED)
     }
 
     pub(crate) fn set_value(&self, value: usize) {
