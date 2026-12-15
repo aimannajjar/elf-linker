@@ -91,7 +91,7 @@ impl Linker {
 
             // --------------------
             // Search library for unresolved symbols and load them
-            output_object.load_library(&mut library)?;
+            output_object.use_library(&mut library)?;
         }
 
         // --------------------

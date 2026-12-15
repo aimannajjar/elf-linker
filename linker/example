@@ -1,6 +1,6 @@
 LINK
 3 3 1
-.text 1000 0 RP
+.text 100 0 RP
 .data 000 0 RWP
 .bss 100 0 RW
 unname 0 4 0 C

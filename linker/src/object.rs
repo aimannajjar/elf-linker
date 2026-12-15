@@ -196,8 +196,8 @@ impl LinkedObject {
         Ok(())
     }
 
-    /// Load library if it is useful, i.e. if it defines any of our undefined symobls
-    pub(crate) fn load_library(&mut self, library: &mut Library) -> Result<(), LinkedObjectError> {
+    /// Load library objects that are useful, i.e. if it defines any of our undefined symobls
+    pub(crate) fn use_library(&mut self, library: &mut Library) -> Result<(), LinkedObjectError> {
         let found_symbols: Vec<_> = self
             .undefined_symbols
             .extract_if(|sym| library.symbol_index.contains_key(sym))
