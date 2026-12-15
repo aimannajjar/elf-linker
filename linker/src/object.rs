@@ -14,7 +14,6 @@ use crate::library::Library;
 use crate::object::error::{LinkedObjectError, RelocatableObjectError};
 use crate::object::parser::ObjectParser;
 use crate::object::section_table::{MergedSectionTable, SectionTable};
-use crate::object::symbol::SymbolError;
 pub(crate) use relocation::Relocation;
 pub(crate) use section::{Section, SectionFlags};
 pub(crate) use symbol::{Symbol, SymbolFlags};
