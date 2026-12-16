@@ -13,7 +13,7 @@ use std::{cmp::Ordering, fmt::Display, fs::File, path::Path, rc::Rc};
 use indexmap::IndexMap;
 
 use crate::library::Library;
-use crate::object::error::{LinkedObjectError, RelocatableObjectError};
+use crate::object::error::{LoadableObjectError, RelocatableObjectError};
 use crate::object::parser::ObjectParser;
 use crate::object::section_table::{MergedSectionTable, SectionTable};
 pub(crate) use relocation::Relocation;
@@ -29,8 +29,8 @@ pub(crate) struct RelocatableObject {
     pub(crate) relocations: Vec<Rc<Relocation>>,
 }
 
-/// LinkedObjectFile represent an object composed of one or more relocatable object files
-pub struct LinkedObject {
+/// LoadableObject represent an object composed of one or more linked relocatable object files
+pub struct LoadableObject {
     // At a given point you can only have either section table or merge
     // typically during linkage you build up the section table
     // and once that is done, you merged them into merged section table
@@ -130,10 +130,10 @@ impl Display for RelocatableObject {
     }
 }
 
-// -------------- LinkedObjectFile Impl -------------------
-impl LinkedObject {
+// -------------- LoadableObject Impl -------------------
+impl LoadableObject {
     pub(crate) fn empty() -> Self {
-        LinkedObject {
+        LoadableObject {
             section_table: Some(SectionTable::empty()),
             merged_section_table: None,
             symbol_table: IndexMap::new(),
@@ -141,11 +141,11 @@ impl LinkedObject {
         }
     }
 
-    pub(crate) fn merge_sections(&mut self) -> Result<(), LinkedObjectError> {
+    pub(crate) fn merge_sections(&mut self) -> Result<(), LoadableObjectError> {
         let section_table = self
             .section_table
             .take()
-            .ok_or(LinkedObjectError::AlreadyMerged)?;
+            .ok_or(LoadableObjectError::AlreadyMerged)?;
 
         self.merged_section_table.replace(section_table.merge());
         Ok(())
@@ -154,11 +154,11 @@ impl LinkedObject {
     pub(crate) fn add_section(
         &mut self,
         input_section: Rc<Section>,
-    ) -> Result<(), LinkedObjectError> {
+    ) -> Result<(), LoadableObjectError> {
         let section_table = self
             .section_table
             .as_mut()
-            .ok_or(LinkedObjectError::AddAfterMerge)?;
+            .ok_or(LoadableObjectError::AddAfterMerge)?;
 
         section_table.insert(input_section);
 
@@ -168,11 +168,11 @@ impl LinkedObject {
     pub(crate) fn add_input_object(
         &mut self,
         input_object: &RelocatableObject,
-    ) -> Result<(), LinkedObjectError> {
+    ) -> Result<(), LoadableObjectError> {
         let section_table = self
             .section_table
             .as_mut()
-            .ok_or(LinkedObjectError::AddAfterMerge)?;
+            .ok_or(LoadableObjectError::AddAfterMerge)?;
 
         for section in input_object.sections.iter() {
             section_table.insert(section.clone())
@@ -197,7 +197,7 @@ impl LinkedObject {
     }
 
     /// Load library objects that are useful, i.e. if it defines any of our undefined symobls
-    pub(crate) fn use_library(&mut self, library: &mut Library) -> Result<(), LinkedObjectError> {
+    pub(crate) fn use_library(&mut self, library: &mut Library) -> Result<(), LoadableObjectError> {
         let found_symbols: Vec<_> = self
             .undefined_symbols
             .extract_if(|sym| library.symbol_index.contains_key(sym))
@@ -232,11 +232,11 @@ impl LinkedObject {
     }
 
     /// Scans sections and assign aligned addresses
-    pub(crate) fn allocate_storage(&mut self, alignment: usize) -> Result<(), LinkedObjectError> {
+    pub(crate) fn allocate_storage(&mut self, alignment: usize) -> Result<(), LoadableObjectError> {
         let section_table = self
             .merged_section_table
             .as_mut()
-            .ok_or(LinkedObjectError::AllocateBeforeMerge)?;
+            .ok_or(LoadableObjectError::AllocateBeforeMerge)?;
 
         let mut acc = 0;
         for (_name, section) in section_table.sections.iter_mut() {
@@ -260,10 +260,10 @@ impl LinkedObject {
 
     /// Goes through symbols in symbol table and resolve section_no to Sectoin reference
     /// And then resolves their values (loc)
-    pub(crate) fn resolve_symbol_values(&mut self) -> Result<(), LinkedObjectError> {
+    pub(crate) fn resolve_symbol_values(&mut self) -> Result<(), LoadableObjectError> {
         for sym in self.symbol_table.values() {
             sym.resolve_value()
-                .map_err(|e| LinkedObjectError::SymbolResolveError(e))?;
+                .map_err(|e| LoadableObjectError::SymbolResolveError(e))?;
         }
 
         Ok(())
@@ -272,15 +272,15 @@ impl LinkedObject {
     fn resolve_duplicates(
         first: Rc<Symbol>,
         second: Rc<Symbol>,
-    ) -> Result<Rc<Symbol>, LinkedObjectError> {
-        type ResolutionFn = fn(Rc<Symbol>, Rc<Symbol>) -> Result<Rc<Symbol>, LinkedObjectError>;
+    ) -> Result<Rc<Symbol>, LoadableObjectError> {
+        type ResolutionFn = fn(Rc<Symbol>, Rc<Symbol>) -> Result<Rc<Symbol>, LoadableObjectError>;
         static VTABLE: LazyLock<HashMap<SymbolDefFlags, ResolutionFn>> = LazyLock::new(|| {
             let mut map = HashMap::new();
 
             assert!(
                 map.insert(
                     SymbolDefFlags::COMMON | SymbolDefFlags::COMMON,
-                    LinkedObject::resolve_two_commons as ResolutionFn,
+                    LoadableObject::resolve_two_commons as ResolutionFn,
                 )
                 .is_none()
             );
@@ -288,7 +288,7 @@ impl LinkedObject {
             assert!(
                 map.insert(
                     SymbolDefFlags::COMMON | SymbolDefFlags::UNDEFINED,
-                    LinkedObject::resolve_using_common as ResolutionFn,
+                    LoadableObject::resolve_using_common as ResolutionFn,
                 )
                 .is_none()
             );
@@ -296,7 +296,7 @@ impl LinkedObject {
             assert!(
                 map.insert(
                     SymbolDefFlags::DEFINED | SymbolDefFlags::UNDEFINED,
-                    LinkedObject::resolve_using_defined as ResolutionFn,
+                    LoadableObject::resolve_using_defined as ResolutionFn,
                 )
                 .is_none()
             );
@@ -304,7 +304,7 @@ impl LinkedObject {
             assert!(
                 map.insert(
                     SymbolDefFlags::UNDEFINED | SymbolDefFlags::UNDEFINED,
-                    LinkedObject::resolve_two_undefined as ResolutionFn,
+                    LoadableObject::resolve_two_undefined as ResolutionFn,
                 )
                 .is_none()
             );
@@ -312,7 +312,7 @@ impl LinkedObject {
             assert!(
                 map.insert(
                     SymbolDefFlags::DEFINED | SymbolDefFlags::DEFINED,
-                    LinkedObject::resolve_two_defined as ResolutionFn,
+                    LoadableObject::resolve_two_defined as ResolutionFn,
                 )
                 .is_none()
             );
@@ -320,7 +320,7 @@ impl LinkedObject {
             assert!(
                 map.insert(
                     SymbolDefFlags::DEFINED | SymbolDefFlags::COMMON,
-                    LinkedObject::resolve_using_defined as ResolutionFn,
+                    LoadableObject::resolve_using_defined as ResolutionFn,
                 )
                 .is_none()
             );
@@ -331,14 +331,14 @@ impl LinkedObject {
         let combined = first.flags() | second.flags();
         let resolver = VTABLE
             .get(&combined)
-            .ok_or_else(|| LinkedObjectError::ResolverUndefined(first.flags(), second.flags()))?;
+            .ok_or_else(|| LoadableObjectError::ResolverUndefined(first.flags(), second.flags()))?;
         Ok(resolver(first, second)?)
     }
 
     fn resolve_two_commons(
         first: Rc<Symbol>,
         second: Rc<Symbol>,
-    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+    ) -> Result<Rc<Symbol>, LoadableObjectError> {
         assert!(first.is_common() && second.is_common());
 
         // if both are common, we pick the larger one
@@ -352,7 +352,7 @@ impl LinkedObject {
     fn resolve_two_undefined(
         first: Rc<Symbol>,
         second: Rc<Symbol>,
-    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+    ) -> Result<Rc<Symbol>, LoadableObjectError> {
         assert!(first.is_undefined() && second.is_undefined());
         Ok(first)
     }
@@ -360,15 +360,15 @@ impl LinkedObject {
     fn resolve_two_defined(
         first: Rc<Symbol>,
         second: Rc<Symbol>,
-    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+    ) -> Result<Rc<Symbol>, LoadableObjectError> {
         assert!(first.is_defined() && second.is_defined());
-        Err(LinkedObjectError::MultipleSymbolDefinitions(first.name()))
+        Err(LoadableObjectError::MultipleSymbolDefinitions(first.name()))
     }
 
     fn resolve_using_defined(
         first: Rc<Symbol>,
         second: Rc<Symbol>,
-    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+    ) -> Result<Rc<Symbol>, LoadableObjectError> {
         assert!(first.is_defined() != second.is_defined());
         if first.is_defined() {
             Ok(first)
@@ -380,7 +380,7 @@ impl LinkedObject {
     fn resolve_using_common(
         first: Rc<Symbol>,
         second: Rc<Symbol>,
-    ) -> Result<Rc<Symbol>, LinkedObjectError> {
+    ) -> Result<Rc<Symbol>, LoadableObjectError> {
         assert!(first.is_common() != second.is_common());
         if first.is_common() {
             Ok(first)
@@ -390,7 +390,7 @@ impl LinkedObject {
     }
 }
 
-impl std::fmt::Display for LinkedObject {
+impl std::fmt::Display for LoadableObject {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "[LINKED OBJECT]\n")?;
 

@@ -7,6 +7,12 @@ pub(crate) fn align_up(addr: usize, alignment: usize) -> usize {
     (addr + (alignment - 1)) & !(alignment - 1)
 }
 
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum Endianness {
+    Little,
+    Big,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
     #[error("invalid string")]

@@ -5,6 +5,7 @@ use std::{
 };
 
 use crate::{
+    elf::types::ElfHeader,
     object::{
         Relocation,
         error::RelocatableObjectError,
@@ -157,6 +158,11 @@ impl<'a> ObjectParser<'a> {
             flags,
             section: None, // resolve section_no into Section type later
         }))
+    }
+
+    pub(crate) fn read_elf_header(&mut self) -> Result<ElfHeader, RelocatableObjectError> {
+        let mut magic = [0u8; ObjectHeader::MAGIC_LENGTH];
+        self.reader.read_exact(&mut magic)?;
     }
 
     pub(crate) fn read_header(&mut self) -> Result<ObjectHeader, RelocatableObjectError> {

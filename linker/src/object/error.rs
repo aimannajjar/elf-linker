@@ -76,7 +76,7 @@ pub enum RelocatableObjectError {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum LinkedObjectError {
+pub(crate) enum LoadableObjectError {
     #[error("cannot add more objects after merging section table")]
     AddAfterMerge,
 

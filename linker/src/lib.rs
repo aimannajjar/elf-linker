@@ -1,5 +1,6 @@
 pub mod library;
 pub mod object;
+mod elf;
 mod utils;
 
 use std::{path::PathBuf, rc::Rc};
@@ -7,7 +8,7 @@ use std::{path::PathBuf, rc::Rc};
 use anyhow::{Context, Result};
 
 use crate::library::Library;
-use crate::object::{LinkedObject, RelocatableObject, Section, SectionFlags, SymbolDefFlags};
+use crate::object::{LoadableObject, RelocatableObject, Section, SectionFlags, SymbolDefFlags};
 use crate::utils::align_up;
 
 // TODO: make it configurable, currently used for aligning segments only
@@ -44,8 +45,8 @@ impl Linker {
         self
     }
 
-    pub fn link(self) -> Result<LinkedObject> {
-        let mut output_object = LinkedObject::empty();
+    pub fn link(self) -> Result<LoadableObject> {
+        let mut output_object = LoadableObject::empty();
 
         // --------------------
         // Read in input object files
