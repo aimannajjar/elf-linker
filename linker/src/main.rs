@@ -11,7 +11,7 @@ use linker::Linker;
 fn main() -> Result<()> {
     env_logger::init();
     Linker::new()
-        .add_object(PathBuf::from("example"))
+        .add_object(PathBuf::from("test.o"))
         .add_library(PathBuf::from("libexample"))
         .link()?;
     Ok(())

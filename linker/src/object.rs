@@ -63,48 +63,49 @@ impl RelocatableObject {
     }
 
     fn parse(reader: &mut BufReader<File>) -> Result<RelocatableObject, RelocatableObjectError> {
-        let mut parser = ObjectParser::from_buffer(reader);
-        let header = parser.read_header()?;
+        let mut parser = ObjectParser::new(reader);
+        let header = parser.read_headers()?;
 
-        let sections: Vec<Rc<Section>> = (0..header.n_sections)
+
+        let sections: Vec<Rc<Section>> = (0..header.section_count)
             .map(|_| parser.read_section())
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .map(|s| Rc::new(s))
             .collect();
 
-        let symbols = (0..header.n_symbols)
-            .map(|_| parser.read_symbol())
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .map(|s| {
-                if !s.is_undefined() && !s.is_common() {
-                    let section = sections
-                        .get(s.section_no())
-                        .ok_or(RelocatableObjectError::InvalidSectionNumber)?
-                        .clone();
-                    let section_size = section.size();
-
-                    let min_size = s.size() + s.value();
-                    if min_size > section_size {
-                        return Err(RelocatableObjectError::SectionSizeInsufficient(
-                            s.section_no(),
-                        ));
-                    }
-
-                    s.set_section(section);
-                }
-
-                Ok(Rc::new(s))
-            })
-            .collect::<Result<Vec<Rc<_>>, RelocatableObjectError>>()?;
-
-        let relocations = (0..header.n_relocations)
-            .map(|_| parser.read_relocation())
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .map(|s| Rc::new(s))
-            .collect();
+        // let symbols = (0..header.n_symbols)
+        //     .map(|_| parser.read_symbol())
+        //     .collect::<Result<Vec<_>, _>>()?
+        //     .into_iter()
+        //     .map(|s| {
+        //         if !s.is_undefined() && !s.is_common() {
+        //             let section = sections
+        //                 .get(s.section_no())
+        //                 .ok_or(RelocatableObjectError::InvalidSectionNumber)?
+        //                 .clone();
+        //             let section_size = section.size();
+        //
+        //             let min_size = s.size() + s.value();
+        //             if min_size > section_size {
+        //                 return Err(RelocatableObjectError::SectionSizeInsufficient(
+        //                     s.section_no(),
+        //                 ));
+        //             }
+        //
+        //             s.set_section(section);
+        //         }
+        //
+        //         Ok(Rc::new(s))
+        //     })
+        //     .collect::<Result<Vec<Rc<_>>, RelocatableObjectError>>()?;
+        //
+        // let relocations = (0..header.n_relocations)
+        //     .map(|_| parser.read_relocation())
+        //     .collect::<Result<Vec<_>, _>>()?
+        //     .into_iter()
+        //     .map(|s| Rc::new(s))
+        //     .collect();
 
         Ok(RelocatableObject {
             sections,

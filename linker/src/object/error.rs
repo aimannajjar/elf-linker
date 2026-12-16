@@ -1,9 +1,15 @@
 use std::num::ParseIntError;
 
 use crate::{
-    library::error::LibraryError, object::{
-        SymbolDefFlags, relocation::RelocationTypeError, section::SectionFlagsError, symbol::{SymbolError, SymbolFlagsError},
-    }, utils::ParseError,
+    elf::header::ElfHeaderError,
+    library::error::LibraryError,
+    object::{
+        SymbolDefFlags,
+        relocation::RelocationTypeError,
+        section::SectionFlagsError,
+        symbol::{SymbolError, SymbolFlagsError},
+    },
+    utils::ParseError,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -73,6 +79,12 @@ pub enum RelocatableObjectError {
 
     #[error("common symbol `{}` cannot have nonzero section", .0)]
     InvalidCommonSection(String),
+
+    #[error("ELF header error")]
+    ElfHeaderError(#[from] ElfHeaderError),
+
+    #[error("ELF file type is not reloctable, expected relocatable type")]
+    FileNotRelocatable,
 }
 
 #[derive(Debug, thiserror::Error)]

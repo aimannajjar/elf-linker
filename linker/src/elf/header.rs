@@ -1,10 +1,9 @@
 use std::{
     fs::File,
-    io::{BufReader, Read},
-    mem::MaybeUninit,
+    io::{self, BufReader, Read},
 };
 
-use crate::utils::{self, Endianness};
+use crate::utils::{self, Endianness, read_u16, read_u64};
 
 #[allow(dead_code)]
 struct Elf64Sword(i32);
@@ -15,10 +14,11 @@ struct Elf64Xword(u64);
 #[allow(dead_code)]
 struct Elf64Sxword(i64);
 
-#[allow(dead_code)]
+/// Direct low-level representation of ELF File Header
+/// provides an inteface to correctly read fields based on file endianness
 #[derive(Default, Clone, Copy)]
-#[repr(C)]
-pub(crate) struct RawElfHeader {
+#[repr(packed, C)]
+pub(crate) struct ElfHeader {
     ident: [u8; 16],    /* ELF identification */
     elf_type: [u8; 2],  /* Object file type */
     machine: [u8; 2],   /* Machine type */
@@ -35,6 +35,7 @@ pub(crate) struct RawElfHeader {
     shstrndx: [u8; 2],  /* Section name string table index */
 }
 
+#[derive(Debug, Eq, PartialEq, PartialOrd)]
 pub(crate) enum ElfType {
     None,
     Rel,
@@ -42,25 +43,17 @@ pub(crate) enum ElfType {
     Dyn,
 }
 
-macro_rules! read_u16 {
-    ($field:expr, $e:expr) => {{
-        use utils::Endianness;
-        if $e == Endianness::Little {
-            u16::from_le_bytes($field)
-        } else {
-            u16::from_be_bytes($field)
-        }
-    }};
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ElfHeaderError {
+    #[error("i/o error while parsing ELF header")]
+    IOError(#[from] io::Error),
 }
 
 #[allow(dead_code)]
-struct ElfIdent([u8; 16]);
+impl ElfHeader {
+    // ELF Magic
+    const MAGIC: [u8; 4] = *b"\x7fELF";
 
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum ElfHeaderError {}
-
-#[allow(dead_code)]
-impl RawElfHeader {
     // Identity Field Indexes
     const EL_MAG0: usize = 0;
     const EL_MAG1: usize = 1;
@@ -80,19 +73,25 @@ impl RawElfHeader {
     const ET_EXEC: u16 = 2;
     const ET_DYN: u16 = 3;
 
-    pub(crate) fn empty() -> RawElfHeader {
+    pub(crate) fn empty() -> ElfHeader {
         Self::default()
     }
 
+    #[inline(always)]
     pub(crate) fn from_reader(reader: &mut BufReader<File>) -> Result<Self, ElfHeaderError> {
-        let mut elf_header = Self::empty();
-        let mut bytes = [0u8; size_of::<RawElfHeader>()];
-        reader.read(&mut bytes);
+        let mut bytes = [0u8; size_of::<ElfHeader>()];
+        reader.read_exact(&mut bytes)?;
 
-        let elf_header =
-            unsafe { *(std::ptr::read_unaligned(bytes.as_ptr()) as *const RawElfHeader) };
-
+        let elf_header = unsafe { std::ptr::read_unaligned(bytes.as_ptr() as *const ElfHeader) };
         Ok(elf_header)
+    }
+
+    pub(crate) fn is_magic_valid(&self) -> bool {
+        self.ident[Self::EL_MAG0..=Self::EL_MAG3] == Self::MAGIC
+    }
+
+    pub(crate) fn is_reloctable(&self) -> bool {
+        self.elf_type() == ElfType::Rel
     }
 
     pub(crate) fn magic(&self) -> String {
@@ -119,6 +118,22 @@ impl RawElfHeader {
         }
     }
 
+    pub(crate) fn program_header_offset(&self) -> u64 {
+        read_u64!(self.phoff, self.endianness())
+    }
+
+    pub(crate) fn program_header_size(&self) -> u16 {
+        read_u16!(self.phentsize, self.endianness())
+    }
+
+    pub(crate) fn section_header_size(&self) -> u16 {
+        read_u16!(self.shentsize, self.endianness())
+    }
+
+    pub(crate) fn section_count(&self) -> u16 {
+        read_u16!(self.shnum, self.endianness())
+    }
+
     pub(crate) fn osabi(&self) -> u8 {
         self.ident[Self::EI_OSABI]
     }
@@ -132,5 +147,9 @@ impl RawElfHeader {
             Self::ET_DYN => ElfType::Dyn,
             _ => panic!("unsupported elft type: {}", elf_type),
         }
+    }
+
+    pub(crate) fn section_header_offset(&self) -> u64 {
+        read_u64!(self.shoff, self.endianness())
     }
 }

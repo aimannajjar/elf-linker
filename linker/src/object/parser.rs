@@ -1,11 +1,11 @@
 use std::{
     fs::File,
-    io::{BufRead, BufReader, Read},
+    io::{BufRead, BufReader},
     str::FromStr,
 };
 
 use crate::{
-    elf::types::ElfHeader,
+    elf::header::ElfHeader,
     object::{
         Relocation,
         error::RelocatableObjectError,
@@ -18,14 +18,8 @@ use crate::{
 
 #[derive(Debug)]
 pub(crate) struct ObjectHeader {
-    pub(crate) n_sections: usize,
-    pub(crate) n_symbols: usize,
-    pub(crate) n_relocations: usize,
-}
-
-impl ObjectHeader {
-    const MAGIC: [u8; 4] = *b"LINK";
-    const MAGIC_LENGTH: usize = ObjectHeader::MAGIC.len();
+    pub(crate) section_count: usize,
+    pub(crate) section_offset: usize,
 }
 
 pub struct ObjectParser<'a> {
@@ -33,7 +27,7 @@ pub struct ObjectParser<'a> {
 }
 
 impl<'a> ObjectParser<'a> {
-    pub fn from_buffer(reader: &'a mut BufReader<File>) -> Self {
+    pub fn new(reader: &'a mut BufReader<File>) -> Self {
         ObjectParser { reader }
     }
 
@@ -160,36 +154,27 @@ impl<'a> ObjectParser<'a> {
         }))
     }
 
-    pub(crate) fn read_elf_header(&mut self) -> Result<ElfHeader, RelocatableObjectError> {
-        let mut magic = [0u8; ObjectHeader::MAGIC_LENGTH];
-        self.reader.read_exact(&mut magic)?;
-    }
+    pub(crate) fn read_headers(&mut self) -> Result<ObjectHeader, RelocatableObjectError> {
+        let elf_header = ElfHeader::from_reader(&mut self.reader)?;
 
-    pub(crate) fn read_header(&mut self) -> Result<ObjectHeader, RelocatableObjectError> {
-        let mut magic = [0u8; ObjectHeader::MAGIC_LENGTH];
-        self.reader.read_exact(&mut magic)?;
-
-        if magic != ObjectHeader::MAGIC {
-            return Err(RelocatableObjectError::InvalidMagic(
-                String::from_utf8_lossy(&magic).to_string(),
-            ));
+        if !elf_header.is_magic_valid() {
+            return Err(RelocatableObjectError::InvalidMagic(elf_header.magic()));
         }
 
-        self.reader.seek_relative(1)?; // \n
+        if !elf_header.is_reloctable() {
+            return Err(RelocatableObjectError::FileNotRelocatable);
+        }
 
-        let n_sections: usize = ParseUtils::read_ascii_number(&mut self.reader, 2)
-            .map_err(|e| RelocatableObjectError::InvalidSegmentCount(e))?;
+        println!("Section Header Size: {}", elf_header.section_header_size());
+        println!("Program Header Size: {}", elf_header.program_header_size());
+        println!("Number of sections: {}", elf_header.section_count());
 
-        let n_symbols: usize = ParseUtils::read_ascii_number(&mut self.reader, 2)
-            .map_err(|e| RelocatableObjectError::InvalidSymbolCount(e))?;
-
-        let n_relocations: usize = ParseUtils::read_ascii_number(&mut self.reader, 2)
-            .map_err(|e| RelocatableObjectError::InvalidRelocationCount(e))?;
+        let section_count = elf_header.section_count() as usize;
+        let section_offset = elf_header.section_header_offset() as usize;
 
         Ok(ObjectHeader {
-            n_sections,
-            n_symbols,
-            n_relocations,
+            section_count,
+            section_offset,
         })
     }
 }
