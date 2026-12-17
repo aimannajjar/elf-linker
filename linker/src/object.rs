@@ -13,7 +13,6 @@ use std::{cmp::Ordering, fmt::Display, fs::File, path::Path, rc::Rc};
 use indexmap::IndexMap;
 
 use crate::library::Library;
-use crate::object::SectionType::SymbolTable;
 use crate::object::error::{LoadableObjectError, RelocatableObjectError};
 use crate::object::parser::ElfObjectParser;
 use crate::object::section_table::{MergedSectionTable, SectionTable};
