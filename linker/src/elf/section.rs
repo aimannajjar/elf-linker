@@ -31,6 +31,23 @@ pub(crate) enum ElfSectionError {
 }
 
 impl ElfSectionHeader {
+    pub(crate) const SHT_NULL: u32 = 0;
+    pub(crate) const SHT_PROGBITS: u32 = 1;
+    pub(crate) const SHT_SYMTAB: u32 = 2;
+    pub(crate) const SHT_STRTAB: u32 = 3;
+    pub(crate) const SHT_RELA: u32 = 4;
+    pub(crate) const SHT_HASH: u32 = 5;
+    pub(crate) const SHT_DYNAMIC: u32 = 6;
+    pub(crate) const SHT_NOTE: u32 = 7;
+    pub(crate) const SHT_NOBITS: u32 = 8;
+    pub(crate) const SHT_REL: u32 = 9;
+    pub(crate) const SHT_SHLIB: u32 = 10;
+    pub(crate) const SHT_DYNSYM: u32 = 11;
+    pub(crate) const SHT_LOOS: u32 = 0x60000000;
+    pub(crate) const SHT_HIOS: u32 = 0x6FFFFFFF;
+    pub(crate) const SHT_LOPROC: u32 = 0x70000000;
+    pub(crate) const SHT_HIPROC: u32 = 0x7FFFFFFF;
+
     #[inline(always)]
     pub(crate) fn from_reader(
         reader: &mut BufReader<File>,
@@ -54,5 +71,9 @@ impl ElfSectionHeader {
 
     pub(crate) fn name_index(&self) -> u32 {
         read_u32!(self.entry.sh_name, self.endianness)
+    }
+
+    pub(crate) fn section_type(&self) -> u32 {
+        read_u32!(self.entry.sh_type, self.endianness)
     }
 }

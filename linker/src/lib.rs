@@ -8,7 +8,7 @@ use std::{path::PathBuf, rc::Rc};
 use anyhow::{Context, Result};
 
 use crate::library::Library;
-use crate::object::{LoadableObject, RelocatableObject, Section, SectionFlags, SymbolDefFlags};
+use crate::object::{LoadableObject, RelocatableObject, Section, SectionFlags, SectionType, SymbolDefFlags};
 use crate::utils::align_up;
 
 // TODO: make it configurable, currently used for aligning segments only
@@ -98,7 +98,7 @@ impl Linker {
         // --------------------
         // Allocate storate for common symbols in .bss
         let bss_common = Rc::new(
-            Section::empty(".bss")
+            Section::empty(".bss", SectionType::Program)
                 .flags(SectionFlags::READ | SectionFlags::WRITE | SectionFlags::ALLOC)
                 .build(),
         );

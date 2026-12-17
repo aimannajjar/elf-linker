@@ -14,10 +14,10 @@ use indexmap::IndexMap;
 
 use crate::library::Library;
 use crate::object::error::{LoadableObjectError, RelocatableObjectError};
-use crate::object::parser::ObjectParser;
+use crate::object::parser::ElfObjectParser;
 use crate::object::section_table::{MergedSectionTable, SectionTable};
 pub(crate) use relocation::Relocation;
-pub(crate) use section::{Section, SectionFlags};
+pub(crate) use section::{Section, SectionType, SectionFlags};
 pub(crate) use symbol::{Symbol, SymbolDefFlags};
 
 /// RelocatableObjectFile represent partial object file typically parsed from input file
@@ -63,7 +63,7 @@ impl RelocatableObject {
     }
 
     fn parse(reader: &mut BufReader<File>) -> Result<RelocatableObject, RelocatableObjectError> {
-        let mut parser = ObjectParser::new(reader);
+        let mut parser = ElfObjectParser::new(reader);
         let header = parser.read_headers()?;
         let sections: Vec<Rc<Section>> = (0..header.section_count)
             .map(|i| parser.read_section(i as u16))

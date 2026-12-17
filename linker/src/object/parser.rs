@@ -10,7 +10,7 @@ use crate::{
         Relocation,
         error::RelocatableObjectError,
         relocation::RelocationType,
-        section::Section,
+        section::{Section, SectionType},
         symbol::{Symbol, SymbolCell, SymbolDefFlags},
     },
     utils::Endianness,
@@ -25,15 +25,15 @@ pub(crate) struct ObjectHeader {
     section_strtab_index: u16,
 }
 
-pub struct ObjectParser<'a> {
+pub struct ElfObjectParser<'a> {
     reader: &'a mut BufReader<File>,
     header: Option<ObjectHeader>,
     section_names_table: Option<ElfStringTable>,
 }
 
-impl<'a> ObjectParser<'a> {
+impl<'a> ElfObjectParser<'a> {
     pub fn new(reader: &'a mut BufReader<File>) -> Self {
-        ObjectParser {
+        ElfObjectParser {
             reader,
             header: None,
             section_names_table: None,
@@ -76,8 +76,16 @@ impl<'a> ObjectParser<'a> {
         let section_header = self.read_elf_section(index)?;
         let strtab = self.section_names_table.as_ref().unwrap();
         let name = strtab.read_string(&mut self.reader, section_header.name_index())?;
+        let section_type = match section_header.section_type() {
+            ElfSectionHeader::SHT_SYMTAB => SectionType::SymbolTable,
+            ElfSectionHeader::SHT_DYNSYM => SectionType::DynamicSymbolTable,
+            ElfSectionHeader::SHT_PROGBITS => SectionType::Program,
+            ElfSectionHeader::SHT_REL => SectionType::Relocation,
+            ElfSectionHeader::SHT_RELA => SectionType::RelocationWithAddend,
+            other => SectionType::Other(other),
+        };
 
-        let section = Section::empty(&name).build();
+        let section = Section::empty(&name, section_type).build();
         Ok(section)
     }
 

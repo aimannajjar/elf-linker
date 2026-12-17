@@ -14,6 +14,7 @@ pub struct Section {
 #[allow(dead_code)]
 pub struct SectionCell {
     pub name: Option<String>,
+    pub section_type: SectionType,
     pub size: usize,
     pub start: usize,
     pub flags: SectionFlags,
@@ -21,17 +22,42 @@ pub struct SectionCell {
 
 pub struct SectionBuilder {
     pub name: String,
+    pub section_type: SectionType,
     pub size: usize,
     pub start: usize,
     pub flags: SectionFlags,
 }
 
+#[derive(Debug,Clone, Copy)]
+pub enum SectionType {
+    SymbolTable,
+    DynamicSymbolTable,
+    Program,
+    Relocation,
+    RelocationWithAddend,
+    Other(u32),
+}
+
+
+impl Display for SectionType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SymbolTable => write!(f, "[Symbol Table]"),
+            Self::DynamicSymbolTable => write!(f, "[Dyn Symbol Table]"),
+            Self::Program => write!(f, "[Program]"),
+            Self::Relocation => write!(f, "[Relocations]"),
+            Self::RelocationWithAddend => write!(f, "[RelocationsA]"),
+            Self::Other(o) => write!(f, "[Other ({})]", o)
+        }
+    }
+}
 
 impl SectionBuilder {
     pub(crate) fn build(self) -> Section {
         Section {
             inner: RefCell::new(SectionCell {
                 name: Some(self.name),
+                section_type: self.section_type,
                 size: self.size,
                 start: self.start,
                 flags: self.flags,
@@ -59,9 +85,10 @@ impl SectionBuilder {
 }
 
 impl Section {
-    pub(crate) fn empty(name: &str) -> SectionBuilder {
+    pub(crate) fn empty(name: &str, section_type: SectionType) -> SectionBuilder {
         SectionBuilder {
             name: name.into(),
+            section_type,
             size: 0,
             start: 0,
             flags: SectionFlags::empty(),
@@ -94,6 +121,10 @@ impl Section {
         self.inner.borrow().size
     }
 
+    pub(crate) fn section_type(&self) -> SectionType {
+        self.inner.borrow().section_type
+    }
+
     pub(crate) fn start(&self) -> usize {
         self.inner.borrow().start
     }
@@ -107,10 +138,11 @@ impl Display for Section {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{}\t{}\t{} B\t(Ref: {:p})",
+            "{:<20}{:04}\t{:04}B\t\t{:100}\t(Ref: {:>p})",
             self.name(),
             self.start(),
             self.size(),
+            self.section_type(),
             self
         )
     }

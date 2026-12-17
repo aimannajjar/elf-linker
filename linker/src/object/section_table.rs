@@ -2,6 +2,8 @@ use indexmap::IndexMap;
 use std::fmt::Display;
 use std::rc::Rc;
 
+use crate::object::SectionType;
+
 use super::Section;
 use super::SectionFlags;
 
@@ -91,7 +93,7 @@ impl MergedSection {
             // TODO: handle flags appropriately
             // TODO: might also be a good point to warn on non-zero start addresses as we ignore
             // these when we build a merged section
-            section: Section::empty(&name)
+            section: Section::empty(&name, SectionType::Program)
                 .size(total_size)
                 .flags(SectionFlags::empty())
                 .build(),
