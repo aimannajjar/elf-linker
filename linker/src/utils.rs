@@ -43,7 +43,7 @@ pub(crate) fn align_up(addr: usize, alignment: usize) -> usize {
     (addr + (alignment - 1)) & !(alignment - 1)
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, Clone, Copy)]
 pub(crate) enum Endianness {
     Little,
     Big,

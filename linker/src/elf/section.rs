@@ -3,7 +3,7 @@ use std::{
     io::{self, BufReader, Read},
 };
 
-use crate::utils::{Endianness, read_u32};
+use crate::utils::{Endianness, read_u32, read_u64};
 
 pub(crate) struct ElfSectionHeader {
     endianness: Endianness,
@@ -46,6 +46,10 @@ impl ElfSectionHeader {
             endianness: file_endianness,
             entry,
         })
+    }
+
+    pub(crate) fn offset(&self) -> u64 {
+        read_u64!(self.entry.sh_offset, self.endianness)
     }
 
     pub(crate) fn name_index(&self) -> u32 {

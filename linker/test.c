@@ -1,5 +1,5 @@
 int a = 10;
-extern int b;
+extern long b;
 
 int c();
 

@@ -3,7 +3,7 @@ use std::{
     io::{self, BufReader, Read},
 };
 
-use crate::utils::{self, Endianness, read_u16, read_u64};
+use crate::utils::{Endianness, read_u16, read_u64};
 
 #[allow(dead_code)]
 struct Elf64Sword(i32);
@@ -126,12 +126,16 @@ impl ElfHeader {
         read_u16!(self.phentsize, self.endianness())
     }
 
-    pub(crate) fn section_header_size(&self) -> u16 {
+    pub(crate) fn section_entry_size(&self) -> u16 {
         read_u16!(self.shentsize, self.endianness())
     }
 
     pub(crate) fn section_count(&self) -> u16 {
         read_u16!(self.shnum, self.endianness())
+    }
+
+    pub(crate) fn section_strtab_index(&self) -> u16 {
+        read_u16!(self.shstrndx, self.endianness())
     }
 
     pub(crate) fn osabi(&self) -> u8 {

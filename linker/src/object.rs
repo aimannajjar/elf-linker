@@ -65,14 +65,17 @@ impl RelocatableObject {
     fn parse(reader: &mut BufReader<File>) -> Result<RelocatableObject, RelocatableObjectError> {
         let mut parser = ObjectParser::new(reader);
         let header = parser.read_headers()?;
-
-
         let sections: Vec<Rc<Section>> = (0..header.section_count)
-            .map(|_| parser.read_section())
+            .map(|i| parser.read_section(i as u16))
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .map(|s| Rc::new(s))
             .collect();
+
+        println!("SECTIONS!!!!");
+        for s in &sections {
+            println!("{}", s);
+        }
 
         // let symbols = (0..header.n_symbols)
         //     .map(|_| parser.read_symbol())
@@ -109,8 +112,10 @@ impl RelocatableObject {
 
         Ok(RelocatableObject {
             sections,
-            symbols,
-            relocations,
+            symbols: Vec::new(),
+            relocations: Vec::new(),
+            // symbols,
+            // relocations,
         })
     }
 }

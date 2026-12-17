@@ -1,63 +1,83 @@
 use std::{
     fs::File,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Seek, SeekFrom},
     str::FromStr,
 };
 
 use crate::{
-    elf::header::ElfHeader,
+    elf::{header::ElfHeader, section::ElfSectionHeader, string_table::ElfStringTable},
     object::{
         Relocation,
         error::RelocatableObjectError,
         relocation::RelocationType,
-        section::{Section, SectionFlags},
+        section::Section,
         symbol::{Symbol, SymbolCell, SymbolDefFlags},
     },
-    utils::ParseUtils,
+    utils::Endianness,
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct ObjectHeader {
     pub(crate) section_count: usize,
-    pub(crate) section_offset: usize,
+    pub(crate) section_offset: u64,
+    pub(crate) section_entry_size: u64,
+    pub(crate) endianness: Endianness,
+    section_strtab_index: u16,
 }
 
 pub struct ObjectParser<'a> {
     reader: &'a mut BufReader<File>,
+    header: Option<ObjectHeader>,
+    section_names_table: Option<ElfStringTable>,
 }
 
 impl<'a> ObjectParser<'a> {
     pub fn new(reader: &'a mut BufReader<File>) -> Self {
-        ObjectParser { reader }
+        ObjectParser {
+            reader,
+            header: None,
+            section_names_table: None,
+        }
     }
 
-    pub(crate) fn read_section(&mut self) -> Result<Section, RelocatableObjectError> {
-        let mut line = String::new();
-        self.reader.read_line(&mut line)?;
+    /// Retrieves the ElfStringTable from an ELF strtab section
+    /// This does not validate this is a valid string table but the returned
+    /// ElfStringTable provides safe read_string API
+    fn retrieve_string_table(
+        &mut self,
+        section_index: u16,
+    ) -> Result<ElfStringTable, RelocatableObjectError> {
+        let strtab_section = self.read_elf_section(section_index)?;
+        Ok(ElfStringTable::new(strtab_section.offset()))
+    }
 
-        let mut split = line.split_whitespace();
-        let name = split
-            .next()
-            .ok_or(RelocatableObjectError::InvalidSectionName)?;
-        let len = split
-            .next()
-            .ok_or(RelocatableObjectError::InvalidSectionLength)?;
-        let len: usize = usize::from_str_radix(len, 16)?;
-        let start = split
-            .next()
-            .ok_or(RelocatableObjectError::InvalidSectionStart)?;
-        let start: usize = usize::from_str_radix(start, 16)?;
-        let flags = split
-            .next()
-            .ok_or(RelocatableObjectError::InvalidSectionFlags)?;
-        let flags = SectionFlags::from_str(flags)?;
+    // Reads in an ElfSectionHeader based on its index in section header table
+    fn read_elf_section(&mut self, index: u16) -> Result<ElfSectionHeader, RelocatableObjectError> {
+        let header = self.header.ok_or(RelocatableObjectError::HeaderNotParsed)?;
+        self.reader.seek(SeekFrom::Start(
+            header.section_offset + index as u64 * header.section_entry_size,
+        ))?;
+        Ok(ElfSectionHeader::from_reader(
+            &mut self.reader,
+            header.endianness,
+        )?)
+    }
 
-        let section = Section::empty(name)
-            .size(len)
-            .start(start)
-            .flags(flags)
-            .build();
+    pub(crate) fn read_section(&mut self, index: u16) -> Result<Section, RelocatableObjectError> {
+        let header = self.header.ok_or(RelocatableObjectError::HeaderNotParsed)?;
 
+        // load section names string table if not already loaded
+        if self.section_names_table.is_none() {
+            self.section_names_table =
+                Some(self.retrieve_string_table(header.section_strtab_index)?);
+        }
+
+        // read the raw ELF section and create the nicer Section abstraction
+        let section_header = self.read_elf_section(index)?;
+        let strtab = self.section_names_table.as_ref().unwrap();
+        let name = strtab.read_string(&mut self.reader, section_header.name_index())?;
+
+        let section = Section::empty(&name).build();
         Ok(section)
     }
 
@@ -165,16 +185,25 @@ impl<'a> ObjectParser<'a> {
             return Err(RelocatableObjectError::FileNotRelocatable);
         }
 
-        println!("Section Header Size: {}", elf_header.section_header_size());
-        println!("Program Header Size: {}", elf_header.program_header_size());
-        println!("Number of sections: {}", elf_header.section_count());
+        log::debug!("Section Header Size: {}", elf_header.section_entry_size());
+        log::debug!("Program Header Size: {}", elf_header.program_header_size());
+        log::debug!("Number of sections: {}", elf_header.section_count());
 
         let section_count = elf_header.section_count() as usize;
-        let section_offset = elf_header.section_header_offset() as usize;
+        let section_offset = elf_header.section_header_offset();
+        let section_entry_size = elf_header.section_entry_size() as u64;
+        let endianness = elf_header.endianness();
+        let section_strtab_index = elf_header.section_strtab_index();
 
-        Ok(ObjectHeader {
-            section_count,
+        let header = ObjectHeader {
             section_offset,
-        })
+            section_count,
+            section_entry_size,
+            section_strtab_index,
+            endianness,
+        };
+        self.header = Some(header);
+
+        Ok(header)
     }
 }

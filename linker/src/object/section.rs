@@ -13,7 +13,7 @@ pub struct Section {
 #[derive(Debug)]
 #[allow(dead_code)]
 pub struct SectionCell {
-    pub name: String,
+    pub name: Option<String>,
     pub size: usize,
     pub start: usize,
     pub flags: SectionFlags,
@@ -26,11 +26,12 @@ pub struct SectionBuilder {
     pub flags: SectionFlags,
 }
 
+
 impl SectionBuilder {
     pub(crate) fn build(self) -> Section {
         Section {
             inner: RefCell::new(SectionCell {
-                name: self.name,
+                name: Some(self.name),
                 size: self.size,
                 start: self.start,
                 flags: self.flags,
@@ -98,7 +99,7 @@ impl Section {
     }
 
     pub(crate) fn name(&self) -> String {
-        self.inner.borrow().name.clone()
+        self.inner.borrow().name.clone().unwrap()
     }
 }
 

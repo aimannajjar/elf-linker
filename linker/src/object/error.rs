@@ -1,15 +1,12 @@
 use std::num::ParseIntError;
 
 use crate::{
-    elf::header::ElfHeaderError,
-    library::error::LibraryError,
-    object::{
+    elf::{header::ElfHeaderError, section::ElfSectionError, string_table::ElfStringTableError}, library::error::LibraryError, object::{
         SymbolDefFlags,
         relocation::RelocationTypeError,
         section::SectionFlagsError,
         symbol::{SymbolError, SymbolFlagsError},
-    },
-    utils::ParseError,
+    }, utils::ParseError,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -85,6 +82,15 @@ pub enum RelocatableObjectError {
 
     #[error("ELF file type is not reloctable, expected relocatable type")]
     FileNotRelocatable,
+
+    #[error("BUG: cannot parse sections before parsing header")]
+    HeaderNotParsed,
+
+    #[error("error while reading in an ELF section")]
+    ElfSectionError(#[from] ElfSectionError),
+
+    #[error("error while reading a string from string table")]
+    ElfStringTableError(#[from] ElfStringTableError),
 }
 
 #[derive(Debug, thiserror::Error)]
