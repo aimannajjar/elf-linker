@@ -91,6 +91,9 @@ pub enum RelocatableObjectError {
 
     #[error("error while reading a string from string table")]
     ElfStringTableError(#[from] ElfStringTableError),
+
+    #[error("could not find symbol table in object file")]
+    SymbolTableNotFound,
 }
 
 #[derive(Debug, thiserror::Error)]

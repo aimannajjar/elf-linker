@@ -32,6 +32,6 @@ impl ElfStringTable {
         let mut buf = Vec::new();
         reader.read_until(b'\0', &mut buf)?;
 
-        Ok(String::from_utf8(buf)?)
+        Ok(String::from_utf8(buf)?.trim_end_matches('\0').into())
     }
 }

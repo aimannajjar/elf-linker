@@ -13,11 +13,12 @@ use std::{cmp::Ordering, fmt::Display, fs::File, path::Path, rc::Rc};
 use indexmap::IndexMap;
 
 use crate::library::Library;
+use crate::object::SectionType::SymbolTable;
 use crate::object::error::{LoadableObjectError, RelocatableObjectError};
 use crate::object::parser::ElfObjectParser;
 use crate::object::section_table::{MergedSectionTable, SectionTable};
 pub(crate) use relocation::Relocation;
-pub(crate) use section::{Section, SectionType, SectionFlags};
+pub(crate) use section::{Section, SectionFlags, SectionType};
 pub(crate) use symbol::{Symbol, SymbolDefFlags};
 
 /// RelocatableObjectFile represent partial object file typically parsed from input file
@@ -72,9 +73,19 @@ impl RelocatableObject {
             .map(|s| Rc::new(s))
             .collect();
 
-        println!("SECTIONS!!!!");
+        // find symbol table
+        log::debug!("found sections:");
+        let mut symbol_table = None;
         for s in &sections {
-            println!("{}", s);
+            log::debug!("{}", s);
+
+            if s.section_type() == SectionType::SymbolTable {
+                symbol_table = Some(s);
+            }
+        }
+
+        if symbol_table.is_none() {
+            return Err(RelocatableObjectError::SymbolTableNotFound);
         }
 
         // let symbols = (0..header.n_symbols)

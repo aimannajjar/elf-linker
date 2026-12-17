@@ -28,11 +28,12 @@ pub struct SectionBuilder {
     pub flags: SectionFlags,
 }
 
-#[derive(Debug,Clone, Copy)]
+#[derive(Debug,Clone, Copy, PartialEq, Eq)]
 pub enum SectionType {
     SymbolTable,
     DynamicSymbolTable,
     Program,
+    Uninitialized,
     Relocation,
     RelocationWithAddend,
     Other(u32),
@@ -47,6 +48,7 @@ impl Display for SectionType {
             Self::Program => write!(f, "[Program]"),
             Self::Relocation => write!(f, "[Relocations]"),
             Self::RelocationWithAddend => write!(f, "[RelocationsA]"),
+            Self::Uninitialized => write!(f, "[Uninitialized]"),
             Self::Other(o) => write!(f, "[Other ({})]", o)
         }
     }
@@ -138,7 +140,7 @@ impl Display for Section {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{:<20}{:04}\t{:04}B\t\t{:100}\t(Ref: {:>p})",
+            "{:<20}{:4} {:4} bytes\t{:100}\t(Ref: {:>p})",
             self.name(),
             self.start(),
             self.size(),

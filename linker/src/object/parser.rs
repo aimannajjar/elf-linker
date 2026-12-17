@@ -82,7 +82,13 @@ impl<'a> ElfObjectParser<'a> {
             ElfSectionHeader::SHT_PROGBITS => SectionType::Program,
             ElfSectionHeader::SHT_REL => SectionType::Relocation,
             ElfSectionHeader::SHT_RELA => SectionType::RelocationWithAddend,
-            other => SectionType::Other(other),
+            other => {
+                if name == ".bss" {
+                    SectionType::Uninitialized
+                } else {
+                    SectionType::Other(other)
+                }
+            }
         };
 
         let section = Section::empty(&name, section_type).build();
