@@ -1,12 +1,18 @@
 use std::num::ParseIntError;
 
 use crate::{
-    elf::{header::ElfHeaderError, section::ElfSectionError, string_table::ElfStringTableError, symbol::ElfSymbolError}, library::error::LibraryError, object::{
+    elf::{
+        header::ElfHeaderError, section::ElfSectionError, string_table::ElfStringTableError,
+        symbol::ElfSymbolError,
+    },
+    library::error::LibraryError,
+    object::{
         SymbolDefFlags,
         relocation::RelocationTypeError,
         section::SectionFlagsError,
         symbol::{SymbolError, SymbolFlagsError},
-    }, utils::ParseError,
+    },
+    utils::ParseError,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -97,6 +103,9 @@ pub enum RelocatableObjectError {
 
     #[error("error while reading from ELF symbol table")]
     ElfSymbolTableError(#[from] ElfSymbolError),
+
+    #[error("Symbol '{}': could not resolve its section index: {}", .0, .1)]
+    SymbolSectionReesolveError(String, usize),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -119,6 +128,6 @@ pub(crate) enum LoadableObjectError {
     #[error("error while loading an object from library")]
     LibraryObjectLoadError(#[from] LibraryError),
 
-    #[error("BUG: not resolver found for two symbols with def flags: {:?} and {:?}", .0, .1)]
+    #[error("BUG: no duplicate resolver found for two symbols with def flags: {:?} and {:?}", .0, .1)]
     ResolverUndefined(SymbolDefFlags, SymbolDefFlags),
 }

@@ -9,15 +9,17 @@ use std::{
 
 use crate::{
     elf::{
-        header::ElfHeader, section::ElfSectionHeader, string_table::ElfStringTable,
-        symbol::ElfSymbolTable,
+        header::ElfHeader,
+        section::ElfSectionHeader,
+        string_table::ElfStringTable,
+        symbol::{ElfSymbol, ElfSymbolTable},
     },
     object::{
         Relocation, SymbolDefFlags,
         error::RelocatableObjectError,
         relocation::RelocationType,
         section::{Section, SectionType},
-        symbol::{Symbol, SymbolCell},
+        symbol::{Symbol, SymbolCell, SymbolType},
     },
     utils::Endianness,
 };
@@ -88,7 +90,15 @@ impl<'a> ElfObjectParser<'a> {
         let name = strtab.read_string(&mut self.reader, section_header.name_index())?;
         let section_type = match section_header.section_type() {
             ElfSectionHeader::SHT_SYMTAB => SectionType::SymbolTable,
-            ElfSectionHeader::SHT_STRTAB => SectionType::SymbolStringTable,
+            ElfSectionHeader::SHT_STRTAB => {
+                if name == ".strtab" {
+                    SectionType::SymbolStringTable
+                } else if name == ".shstrtab" {
+                    SectionType::SectionStringTable
+                } else {
+                    SectionType::StringTable
+                }
+            }
             ElfSectionHeader::SHT_DYNSYM => SectionType::DynamicSymbolTable,
             ElfSectionHeader::SHT_PROGBITS => SectionType::Program,
             ElfSectionHeader::SHT_REL => SectionType::Relocation,
@@ -102,7 +112,10 @@ impl<'a> ElfObjectParser<'a> {
             }
         };
 
-        let section = Section::empty(&name, section_type).build();
+        let section = Section::empty(&name, section_type)
+            .size(section_header.size())
+            .file_offset(section_header.offset())
+            .build();
         Ok(section)
     }
 
@@ -162,8 +175,16 @@ impl<'a> ElfObjectParser<'a> {
         symbol_table_sction: &Section,
         string_table_sction: &Section,
         index: u64,
-    ) -> Result<Symbol, RelocatableObjectError> {
+    ) -> Result<Option<Symbol>, RelocatableObjectError> {
+        // if index exceeds symbol count, return None, it's not an error
+        // because this API doesn't expose symbol count to caller and they rely on
+        // this mechaism (encountering None) to stop reading
         // load symbol table if not already loaded
+        let count = symbol_table_sction.size() / ElfSymbolTable::entry_size();
+        if index + 1 > count as u64 {
+            return Ok(None);
+        }
+
         if self.symbol_table.is_none() {
             self.load_symbol_table(symbol_table_sction)?;
         }
@@ -176,8 +197,32 @@ impl<'a> ElfObjectParser<'a> {
         }
         let string_table = self.symbol_string_table.as_ref().unwrap();
 
+        // parse symbol and fields into higher-level Symbol
         let symbol = symbol_table.read_entry(&mut self.reader, index)?;
         let name = string_table.read_string(self.reader, symbol.name_index())?;
+        let symbol_type = match symbol.symbol_type() {
+            ElfSymbol::STT_NOTYPE => SymbolType::NoType,
+            ElfSymbol::STT_FUNC => SymbolType::Function,
+            ElfSymbol::STT_FILE => SymbolType::File,
+            ElfSymbol::STT_SECTION => SymbolType::Section,
+            ElfSymbol::STT_OBJECT => SymbolType::Object,
+            t => SymbolType::Other(t),
+        };
+
+        let flags = match symbol.sh_index() {
+            ElfSectionHeader::SHN_ABS => SymbolDefFlags::ABSOLUTE,
+            ElfSectionHeader::SHN_UNDEF => SymbolDefFlags::UNDEFINED,
+            ElfSectionHeader::SHN_COMMON => SymbolDefFlags::COMMON,
+            other => {
+                if (other & 0x0f) >> 2 == 0xff {
+                    SymbolDefFlags::OTHER_SPECIAL
+                } else {
+                    SymbolDefFlags::empty()
+                }
+            }
+        };
+
+        let section_index = symbol.sh_index() as usize;
 
         // for COMMON symbols, value means alignment
         // and they must have zero section no
@@ -190,15 +235,16 @@ impl<'a> ElfObjectParser<'a> {
         //     }
         // }
 
-        Ok(Symbol::from_cell(SymbolCell {
+        Ok(Some(Symbol::from_cell(SymbolCell {
             name,
+            symbol_type,
             value: 0,
             alignment: 0,
             size: 0,
-            section_no: 0,
-            flags: SymbolDefFlags::empty(),
+            section_index,
+            flags,
             section: None, // resolve section_no into Section type later
-        }))
+        })))
     }
 
     pub(crate) fn read_headers(&mut self) -> Result<ObjectHeader, RelocatableObjectError> {

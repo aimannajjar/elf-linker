@@ -15,7 +15,7 @@ use crate::utils::align_up;
 
 // TODO: make it configurable, currently used for aligning segments only
 // symbols are aligned based on symbol table entries
-const PAGE_SIZE: usize = 1 << 12;
+const PAGE_SIZE: u64 = 1 << 12;
 
 /// Linker holds linking configuration and implements linking interface
 /// Create empty using [Linker::new()], add input objects via [Linker::add_object()]
@@ -70,6 +70,8 @@ impl Linker {
 
             output_object.add_input_object(&input_object)?;
         }
+
+        todo!();
 
         // --------------------
         // Read in libraries

@@ -88,7 +88,7 @@ impl std::fmt::Display for MergedSectionTable {
 // ---------------- MergedSection Impl ------------------
 impl MergedSection {
     pub fn from_sections(name: String, sections: Vec<Rc<Section>>) -> MergedSection {
-        let total_size: usize = sections.iter().map(|m| m.size()).sum();
+        let total_size = sections.iter().map(|m| m.size()).sum();
         MergedSection {
             // TODO: handle flags appropriately
             // TODO: might also be a good point to warn on non-zero start addresses as we ignore
@@ -101,11 +101,11 @@ impl MergedSection {
         }
     }
 
-    pub(crate) fn set_address_aligned(&self, start: usize, alignment: usize) -> usize {
+    pub(crate) fn set_address_aligned(&self, start: u64, alignment: u64) -> u64 {
         self.section.set_address_aligned(start, alignment)
     }
 
-    pub(crate) fn size(&self) -> usize {
+    pub(crate) fn size(&self) -> u64 {
         self.section.size()
     }
 }

@@ -15,8 +15,8 @@ pub struct Section {
 pub struct SectionCell {
     pub name: String,
     pub section_type: SectionType,
-    pub size: usize,
-    pub start: usize,
+    pub size: u64,
+    pub start: u64,
     pub file_offset: u64,
     pub flags: SectionFlags,
 }
@@ -24,10 +24,10 @@ pub struct SectionCell {
 pub struct SectionBuilder {
     name: String,
     section_type: SectionType,
-    size: usize,
-    start: usize,
+    size: u64,
+    start: u64,
     flags: SectionFlags,
-    file_offset: usize,
+    file_offset: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +37,8 @@ pub enum SectionType {
     SymbolTable,
     DynamicSymbolTable,
     SymbolStringTable,
+    SectionStringTable,
+    StringTable,
     Relocation,
     RelocationWithAddend,
     Other(u32),
@@ -46,6 +48,8 @@ impl Display for SectionType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::SymbolTable => write!(f, "[Symbol Table]"),
+            Self::StringTable => write!(f, "[String Table]"),
+            Self::SectionStringTable => write!(f, "[Section String Table]"),
             Self::SymbolStringTable => write!(f, "[Symbol String Table]"),
             Self::DynamicSymbolTable => write!(f, "[Dyn Symbol Table]"),
             Self::Program => write!(f, "[Program]"),
@@ -72,19 +76,19 @@ impl SectionBuilder {
     }
 
     #[inline]
-    pub(crate) fn size(mut self, size: usize) -> Self {
+    pub(crate) fn size(mut self, size: u64) -> Self {
         self.size = size;
         self
     }
 
     #[inline]
-    pub(crate) fn start(mut self, start: usize) -> Self {
+    pub(crate) fn start(mut self, start: u64) -> Self {
         self.start = start;
         self
     }
 
     #[inline]
-    pub(crate) fn file_offset(mut self, file_offset: usize) -> Self {
+    pub(crate) fn file_offset(mut self, file_offset: u64) -> Self {
         self.file_offset = file_offset;
         self
     }
@@ -108,17 +112,17 @@ impl Section {
         }
     }
 
-    pub(crate) fn address(&self) -> usize {
+    pub(crate) fn address(&self) -> u64 {
         let inner = self.inner.borrow();
         inner.start
     }
 
-    pub(crate) fn set_address(&self, start: usize) {
+    pub(crate) fn set_address(&self, start: u64) {
         let mut inner = self.inner.borrow_mut();
         inner.start = start;
     }
 
-    pub(crate) fn set_address_aligned(&self, start: usize, alignment: usize) -> usize {
+    pub(crate) fn set_address_aligned(&self, start: u64, alignment: u64) -> u64 {
         let mut inner = self.inner.borrow_mut();
         let aligned = (start + (alignment - 1)) & !(alignment - 1);
         log::debug!("an aligned address for start {} is {}", aligned, aligned);
@@ -126,11 +130,11 @@ impl Section {
         aligned
     }
 
-    pub(crate) fn expand(&self, size: usize) {
-        self.inner.borrow_mut().size += size;
+    pub(crate) fn expand(&self, size: u64) {
+        self.inner.borrow_mut().size += size as u64;
     }
 
-    pub(crate) fn size(&self) -> usize {
+    pub(crate) fn size(&self) -> u64 {
         self.inner.borrow().size
     }
 
@@ -138,7 +142,7 @@ impl Section {
         self.inner.borrow().section_type
     }
 
-    pub(crate) fn start(&self) -> usize {
+    pub(crate) fn start(&self) -> u64 {
         self.inner.borrow().start
     }
 
@@ -149,14 +153,22 @@ impl Section {
     pub(crate) fn file_offset(&self) -> u64 {
         self.inner.borrow().file_offset
     }
+
+    pub(crate) fn display_col_header() -> String {
+        format!(
+            "{:<20} {:<8} {:<8} {:<12} {}",
+            "NAME", "FILE_OFF", "START", "SIZE", "TYPE"
+        )
+    }
 }
 
 impl Display for Section {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{:<20}{:4} {:4} bytes\t{:100}\t(Ref: {:>p})",
+            "{:<20} {:08X} {:08X} {:06X}\t{:100}\t(Ref: {:>p})",
             self.name(),
+            self.file_offset(),
             self.start(),
             self.size(),
             self.section_type(),

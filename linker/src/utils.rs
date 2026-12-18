@@ -39,7 +39,7 @@ macro_rules! read_u64 {
 }
 pub(crate) use read_u64;
 
-pub(crate) fn align_up(addr: usize, alignment: usize) -> usize {
+pub(crate) fn align_up(addr: u64, alignment: u64) -> u64 {
     (addr + (alignment - 1)) & !(alignment - 1)
 }
 

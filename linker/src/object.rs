@@ -16,6 +16,7 @@ use crate::library::Library;
 use crate::object::error::{LoadableObjectError, RelocatableObjectError};
 use crate::object::parser::ElfObjectParser;
 use crate::object::section_table::{MergedSectionTable, SectionTable};
+use crate::object::symbol::SymbolType;
 pub(crate) use relocation::Relocation;
 pub(crate) use section::{Section, SectionFlags, SectionType};
 pub(crate) use symbol::{Symbol, SymbolDefFlags};
@@ -67,6 +68,7 @@ impl RelocatableObject {
         let header = parser.read_headers()?;
 
         log::debug!("found sections:");
+        log::debug!("{}", Section::display_col_header());
         let mut symtab_section = None;
         let mut strtab_section = None;
         let sections: Vec<Rc<Section>> = (0..header.section_count)
@@ -93,35 +95,48 @@ impl RelocatableObject {
         let symtab_section = symtab_section.unwrap();
         let strtab_section = strtab_section.unwrap();
 
-
         // TODO: crate an interator to interate through symbols in a symbol table
-        while let Some(symbol) = parser.read_symbol(&symtab_section, &strtab_section, i) {
+        let mut i = 0;
+        let mut symbols = Vec::new();
+        while let Some(symbol) = parser.read_symbol(&symtab_section, &strtab_section, i)? {
+            // resolve section index into Section
+            if !symbol.in_special_section() {
+                let section = sections.get(symbol.section_index()).ok_or_else(|| {
+                    RelocatableObjectError::SymbolSectionReesolveError(
+                        symbol.name(),
+                        symbol.section_index(),
+                    )
+                })?;
+                symbol.set_section(section.clone());
+            }
 
+            symbols.push(Rc::new(symbol));
+            i += 1;
         }
-            .map(|i| parser.read_symbol(&symtab_section, &strtab_section, i))
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .map(|s| {
-                if !s.is_undefined() && !s.is_common() {
-                    let section = sections
-                        .get(s.section_no())
-                        .ok_or(RelocatableObjectError::InvalidSectionNumber)?
-                        .clone();
-                    let section_size = section.size();
-
-                    let min_size = s.size() + s.value();
-                    if min_size > section_size {
-                        return Err(RelocatableObjectError::SectionSizeInsufficient(
-                            s.section_no(),
-                        ));
-                    }
-
-                    s.set_section(section);
-                }
-
-                Ok(Rc::new(s))
-            })
-            .collect::<Result<Vec<Rc<_>>, RelocatableObjectError>>()?;
+        // .map(|i| parser.read_symbol(&symtab_section, &strtab_section, i))
+        // .collect::<Result<Vec<_>, _>>()?
+        // .into_iter()
+        // .map(|s| {
+        //     if !s.is_undefined() && !s.is_common() {
+        //         let section = sections
+        //             .get(s.section_no())
+        //             .ok_or(RelocatableObjectError::InvalidSectionNumber)?
+        //             .clone();
+        //         let section_size = section.size();
+        //
+        //         let min_size = s.size() + s.value();
+        //         if min_size > section_size {
+        //             return Err(RelocatableObjectError::SectionSizeInsufficient(
+        //                 s.section_no(),
+        //             ));
+        //         }
+        //
+        //         s.set_section(section);
+        //     }
+        //
+        //     Ok(Rc::new(s))
+        // })
+        // .collect::<Result<Vec<Rc<_>>, RelocatableObjectError>>()?;
         //
         // let relocations = (0..header.n_relocations)
         //     .map(|_| parser.read_relocation())
@@ -132,7 +147,7 @@ impl RelocatableObject {
 
         Ok(RelocatableObject {
             sections,
-            symbols: Vec::new(),
+            symbols,
             relocations: Vec::new(),
             // symbols,
             // relocations,
@@ -144,6 +159,7 @@ impl Display for RelocatableObject {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "RELOCATABLE OBJECT:\n")?;
         write!(f, "* Sections:\n")?;
+        write!(f, "{}\n", Section::display_col_header())?;
         for s in self.sections.iter() {
             write!(f, "{}\n", *s)?;
         }
@@ -258,7 +274,7 @@ impl LoadableObject {
     }
 
     /// Scans sections and assign aligned addresses
-    pub(crate) fn allocate_storage(&mut self, alignment: usize) -> Result<(), LoadableObjectError> {
+    pub(crate) fn allocate_storage(&mut self, alignment: u64) -> Result<(), LoadableObjectError> {
         let section_table = self
             .merged_section_table
             .as_mut()
@@ -422,10 +438,12 @@ impl std::fmt::Display for LoadableObject {
 
         if let Some(section_table) = &self.section_table {
             write!(f, "* Unmerged Sections:\n")?;
+            write!(f, "{}\n", Section::display_col_header())?;
             write!(f, "{}", section_table)?;
         }
         if let Some(section_table) = &self.merged_section_table {
             write!(f, "* Merged Sections:\n")?;
+            write!(f, "{}\n", Section::display_col_header())?;
             write!(f, "{}", section_table)?;
         }
 

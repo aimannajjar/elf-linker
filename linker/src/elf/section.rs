@@ -31,6 +31,7 @@ pub(crate) enum ElfSectionError {
 }
 
 impl ElfSectionHeader {
+    /* Section Header Types */
     pub(crate) const SHT_NULL: u32 = 0;
     pub(crate) const SHT_PROGBITS: u32 = 1;
     pub(crate) const SHT_SYMTAB: u32 = 2;
@@ -47,6 +48,11 @@ impl ElfSectionHeader {
     pub(crate) const SHT_HIOS: u32 = 0x6FFFFFFF;
     pub(crate) const SHT_LOPROC: u32 = 0x70000000;
     pub(crate) const SHT_HIPROC: u32 = 0x7FFFFFFF;
+
+    /* Special Section Indices  */
+    pub(crate) const SHN_UNDEF: u16 = 0; /* Used to mark an undefined or meaningless section reference */
+    pub(crate) const SHN_ABS: u16 = 0xFFF1; /* Indicates that the corresponding reference is an absolute value */
+    pub(crate) const SHN_COMMON: u16 = 0xFFF2; /* Indicates a symbol that has been declared as a common block (Fortran COMMON or C tentative declaration) */
 
     #[inline(always)]
     pub(crate) fn from_reader(
@@ -67,6 +73,10 @@ impl ElfSectionHeader {
 
     pub(crate) fn offset(&self) -> u64 {
         read_u64!(self.entry.sh_offset, self.endianness)
+    }
+
+    pub(crate) fn size(&self) -> u64 {
+        read_u64!(self.entry.sh_size, self.endianness)
     }
 
     pub(crate) fn name_index(&self) -> u32 {

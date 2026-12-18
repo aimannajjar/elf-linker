@@ -16,16 +16,27 @@ pub(crate) struct Symbol {
 #[derive(Debug)]
 pub(crate) struct SymbolCell {
     pub name: String,
-    pub value: usize,
-    pub alignment: usize,
-    pub size: usize,
-    pub section_no: usize,
+    pub value: u64,
+    pub alignment: u64,
+    pub size: u64,
+    pub section_index: usize,
+    pub symbol_type: SymbolType,
     pub section: Option<Rc<Section>>,
     pub flags: SymbolDefFlags,
 }
 
 #[derive(Debug, Hash, Eq, PartialEq)]
 pub(crate) struct SymbolDefFlags(u32);
+
+#[derive(Debug, Hash, Eq, PartialEq, Clone, Copy)]
+pub(crate) enum SymbolType {
+    NoType,
+    Object,
+    Function,
+    Section,
+    File,
+    Other(u8),
+}
 
 // ------------------- SymbolFlags Impl --------------------
 
@@ -39,6 +50,8 @@ impl SymbolDefFlags {
     pub(crate) const DEFINED: SymbolDefFlags = Self(1);
     pub(crate) const UNDEFINED: SymbolDefFlags = Self(1 << 1);
     pub(crate) const COMMON: SymbolDefFlags = Self(1 << 2);
+    pub(crate) const ABSOLUTE: SymbolDefFlags = Self(1 << 3);
+    pub(crate) const OTHER_SPECIAL: SymbolDefFlags = Self(1 << 4);
 
     pub(crate) fn empty() -> Self {
         SymbolDefFlags(0)
@@ -107,43 +120,56 @@ impl Symbol {
         self.inner.borrow().name.clone()
     }
 
-    pub(crate) fn size(&self) -> usize {
+    pub(crate) fn size(&self) -> u64 {
         self.inner.borrow().size
     }
 
-    pub(crate) fn value(&self) -> usize {
+    pub(crate) fn value(&self) -> u64 {
         self.inner.borrow().value
     }
 
-    pub(crate) fn alignment(&self) -> usize {
+    pub(crate) fn alignment(&self) -> u64 {
         self.inner.borrow().alignment
     }
 
-    pub(crate) fn section_no(&self) -> usize {
-        self.inner.borrow().section_no
+    pub(crate) fn section_index(&self) -> usize {
+        self.inner.borrow().section_index
     }
 
     pub(crate) fn section(&self) -> Option<Rc<Section>> {
         self.inner.borrow().section.clone()
     }
 
+    pub(crate) fn symbol_type(&self) -> SymbolType {
+        self.inner.borrow().symbol_type
+    }
+
     pub(crate) fn flags(&self) -> SymbolDefFlags {
         self.inner.borrow().flags.clone()
+    }
+    
+    pub(crate) fn in_special_section(&self) -> bool {
+        self.inner.borrow().flags.0 != 0
     }
 
     pub(crate) fn is_undefined(&self) -> bool {
         self.flags().contains(SymbolDefFlags::UNDEFINED)
     }
 
+
     pub(crate) fn is_common(&self) -> bool {
         self.flags().contains(SymbolDefFlags::COMMON)
+    }
+
+    pub(crate) fn is_absolute(&self) -> bool {
+        self.flags().contains(SymbolDefFlags::ABSOLUTE)
     }
 
     pub(crate) fn is_defined(&self) -> bool {
         self.flags().contains(SymbolDefFlags::DEFINED)
     }
 
-    pub(crate) fn set_value(&self, value: usize) {
+    pub(crate) fn set_value(&self, value: u64) {
         self.inner.borrow_mut().value = value;
     }
 
@@ -183,10 +209,11 @@ impl std::fmt::Display for Symbol {
 
         write!(
             f,
-            "{}\t{}\t{} B\t(SectionRef: {})",
+            "{}\t{}\t{} B\t{:?}\t(SectionRef: {})",
             self.name(),
             self.value(),
             self.size(),
+            self.symbol_type(),
             section_ref,
         )
     }
