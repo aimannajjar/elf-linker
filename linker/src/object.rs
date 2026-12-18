@@ -1,5 +1,5 @@
 pub(crate) mod error;
-mod parser;
+pub(crate) mod parser;
 mod relocation;
 mod section;
 mod section_table;
@@ -65,53 +65,63 @@ impl RelocatableObject {
     fn parse(reader: &mut BufReader<File>) -> Result<RelocatableObject, RelocatableObjectError> {
         let mut parser = ElfObjectParser::new(reader);
         let header = parser.read_headers()?;
+
+        log::debug!("found sections:");
+        let mut symtab_section = None;
+        let mut strtab_section = None;
         let sections: Vec<Rc<Section>> = (0..header.section_count)
             .map(|i| parser.read_section(i as u16))
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
-            .map(|s| Rc::new(s))
+            .map(|s| {
+                let s = Rc::new(s);
+                if s.section_type() == SectionType::SymbolTable {
+                    symtab_section = Some(s.clone())
+                } else if s.section_type() == SectionType::SymbolStringTable {
+                    strtab_section = Some(s.clone())
+                }
+                log::debug!("{}", s);
+                s
+            })
             .collect();
 
         // find symbol table
-        log::debug!("found sections:");
-        let mut symbol_table = None;
-        for s in &sections {
-            log::debug!("{}", s);
-
-            if s.section_type() == SectionType::SymbolTable {
-                symbol_table = Some(s);
-            }
-        }
-
-        if symbol_table.is_none() {
+        if symtab_section.is_none() || strtab_section.is_none() {
             return Err(RelocatableObjectError::SymbolTableNotFound);
         }
 
-        // let symbols = (0..header.n_symbols)
-        //     .map(|_| parser.read_symbol())
-        //     .collect::<Result<Vec<_>, _>>()?
-        //     .into_iter()
-        //     .map(|s| {
-        //         if !s.is_undefined() && !s.is_common() {
-        //             let section = sections
-        //                 .get(s.section_no())
-        //                 .ok_or(RelocatableObjectError::InvalidSectionNumber)?
-        //                 .clone();
-        //             let section_size = section.size();
-        //
-        //             let min_size = s.size() + s.value();
-        //             if min_size > section_size {
-        //                 return Err(RelocatableObjectError::SectionSizeInsufficient(
-        //                     s.section_no(),
-        //                 ));
-        //             }
-        //
-        //             s.set_section(section);
-        //         }
-        //
-        //         Ok(Rc::new(s))
-        //     })
-        //     .collect::<Result<Vec<Rc<_>>, RelocatableObjectError>>()?;
+        let symtab_section = symtab_section.unwrap();
+        let strtab_section = strtab_section.unwrap();
+
+
+        // TODO: crate an interator to interate through symbols in a symbol table
+        while let Some(symbol) = parser.read_symbol(&symtab_section, &strtab_section, i) {
+
+        }
+            .map(|i| parser.read_symbol(&symtab_section, &strtab_section, i))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .map(|s| {
+                if !s.is_undefined() && !s.is_common() {
+                    let section = sections
+                        .get(s.section_no())
+                        .ok_or(RelocatableObjectError::InvalidSectionNumber)?
+                        .clone();
+                    let section_size = section.size();
+
+                    let min_size = s.size() + s.value();
+                    if min_size > section_size {
+                        return Err(RelocatableObjectError::SectionSizeInsufficient(
+                            s.section_no(),
+                        ));
+                    }
+
+                    s.set_section(section);
+                }
+
+                Ok(Rc::new(s))
+            })
+            .collect::<Result<Vec<Rc<_>>, RelocatableObjectError>>()?;
         //
         // let relocations = (0..header.n_relocations)
         //     .map(|_| parser.read_relocation())

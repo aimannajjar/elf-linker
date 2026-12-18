@@ -1,7 +1,7 @@
 use std::num::ParseIntError;
 
 use crate::{
-    elf::{header::ElfHeaderError, section::ElfSectionError, string_table::ElfStringTableError}, library::error::LibraryError, object::{
+    elf::{header::ElfHeaderError, section::ElfSectionError, string_table::ElfStringTableError, symbol::ElfSymbolError}, library::error::LibraryError, object::{
         SymbolDefFlags,
         relocation::RelocationTypeError,
         section::SectionFlagsError,
@@ -92,8 +92,11 @@ pub enum RelocatableObjectError {
     #[error("error while reading a string from string table")]
     ElfStringTableError(#[from] ElfStringTableError),
 
-    #[error("could not find symbol table in object file")]
+    #[error("could not find symbol table or its string table in object file")]
     SymbolTableNotFound,
+
+    #[error("error while reading from ELF symbol table")]
+    ElfSymbolTableError(#[from] ElfSymbolError),
 }
 
 #[derive(Debug, thiserror::Error)]

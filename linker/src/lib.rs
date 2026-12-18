@@ -1,6 +1,6 @@
+mod elf;
 pub mod library;
 pub mod object;
-mod elf;
 mod utils;
 
 use std::{path::PathBuf, rc::Rc};
@@ -8,7 +8,9 @@ use std::{path::PathBuf, rc::Rc};
 use anyhow::{Context, Result};
 
 use crate::library::Library;
-use crate::object::{LoadableObject, RelocatableObject, Section, SectionFlags, SectionType, SymbolDefFlags};
+use crate::object::{
+    LoadableObject, RelocatableObject, Section, SectionFlags, SectionType, SymbolDefFlags,
+};
 use crate::utils::align_up;
 
 // TODO: make it configurable, currently used for aligning segments only

@@ -1,8 +1,10 @@
-//! ELF module defines low-level representation of ELF structures
+//! ELF module defines low-level representations of various ELF structures
 //! it can be used to read in data structures from a BufReader
-//! and will correctly account for endianness. However, returned
-//! value must are recommended be parsed into higher-level abstraction,
-//! see [crate::object::parser::ElfObjectParser](ElfObjectParser) as en example.
+//! and will correctly account for endianness. However, it is highly
+//! recommended to validate and parse returned data into a higher-level abstraction,
+//! see [crate::object::parser::ElfObjectParser] as an example of that.
+
 pub(crate) mod header;
 pub(crate) mod section;
 pub(crate) mod string_table;
+pub(crate) mod symbol;

@@ -13,43 +13,46 @@ pub struct Section {
 #[derive(Debug)]
 #[allow(dead_code)]
 pub struct SectionCell {
-    pub name: Option<String>,
-    pub section_type: SectionType,
-    pub size: usize,
-    pub start: usize,
-    pub flags: SectionFlags,
-}
-
-pub struct SectionBuilder {
     pub name: String,
     pub section_type: SectionType,
     pub size: usize,
     pub start: usize,
+    pub file_offset: u64,
     pub flags: SectionFlags,
 }
 
-#[derive(Debug,Clone, Copy, PartialEq, Eq)]
+pub struct SectionBuilder {
+    name: String,
+    section_type: SectionType,
+    size: usize,
+    start: usize,
+    flags: SectionFlags,
+    file_offset: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SectionType {
-    SymbolTable,
-    DynamicSymbolTable,
     Program,
     Uninitialized,
+    SymbolTable,
+    DynamicSymbolTable,
+    SymbolStringTable,
     Relocation,
     RelocationWithAddend,
     Other(u32),
 }
 
-
 impl Display for SectionType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::SymbolTable => write!(f, "[Symbol Table]"),
+            Self::SymbolStringTable => write!(f, "[Symbol String Table]"),
             Self::DynamicSymbolTable => write!(f, "[Dyn Symbol Table]"),
             Self::Program => write!(f, "[Program]"),
             Self::Relocation => write!(f, "[Relocations]"),
             Self::RelocationWithAddend => write!(f, "[RelocationsA]"),
             Self::Uninitialized => write!(f, "[Uninitialized]"),
-            Self::Other(o) => write!(f, "[Other ({})]", o)
+            Self::Other(o) => write!(f, "[Other ({})]", o),
         }
     }
 }
@@ -58,10 +61,11 @@ impl SectionBuilder {
     pub(crate) fn build(self) -> Section {
         Section {
             inner: RefCell::new(SectionCell {
-                name: Some(self.name),
+                name: self.name,
                 section_type: self.section_type,
                 size: self.size,
                 start: self.start,
+                file_offset: self.file_offset,
                 flags: self.flags,
             }),
         }
@@ -80,6 +84,12 @@ impl SectionBuilder {
     }
 
     #[inline]
+    pub(crate) fn file_offset(mut self, file_offset: usize) -> Self {
+        self.file_offset = file_offset;
+        self
+    }
+
+    #[inline]
     pub(crate) fn flags(mut self, flags: SectionFlags) -> Self {
         self.flags = flags;
         self
@@ -93,6 +103,7 @@ impl Section {
             section_type,
             size: 0,
             start: 0,
+            file_offset: 0,
             flags: SectionFlags::empty(),
         }
     }
@@ -132,7 +143,11 @@ impl Section {
     }
 
     pub(crate) fn name(&self) -> String {
-        self.inner.borrow().name.clone().unwrap()
+        self.inner.borrow().name.clone()
+    }
+
+    pub(crate) fn file_offset(&self) -> u64 {
+        self.inner.borrow().file_offset
     }
 }
 

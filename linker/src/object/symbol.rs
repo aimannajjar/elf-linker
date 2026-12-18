@@ -40,7 +40,7 @@ impl SymbolDefFlags {
     pub(crate) const UNDEFINED: SymbolDefFlags = Self(1 << 1);
     pub(crate) const COMMON: SymbolDefFlags = Self(1 << 2);
 
-    fn empty() -> Self {
+    pub(crate) fn empty() -> Self {
         SymbolDefFlags(0)
     }
 
