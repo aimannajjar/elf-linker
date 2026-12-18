@@ -147,7 +147,7 @@ impl Symbol {
     pub(crate) fn flags(&self) -> SymbolDefFlags {
         self.inner.borrow().flags.clone()
     }
-    
+
     pub(crate) fn in_special_section(&self) -> bool {
         self.inner.borrow().flags.0 != 0
     }
@@ -155,7 +155,6 @@ impl Symbol {
     pub(crate) fn is_undefined(&self) -> bool {
         self.flags().contains(SymbolDefFlags::UNDEFINED)
     }
-
 
     pub(crate) fn is_common(&self) -> bool {
         self.flags().contains(SymbolDefFlags::COMMON)
@@ -167,6 +166,15 @@ impl Symbol {
 
     pub(crate) fn is_defined(&self) -> bool {
         self.flags().contains(SymbolDefFlags::DEFINED)
+    }
+
+    // Typically names are populated by the parser
+    // but in ELF, some symbols (like Section symbols) have empty names
+    // and must be resolved by looking at different string tables.
+    // The parser returns the real name value (which is valid empty), but
+    // API consumer may choose to resolve the name to an acutal name
+    pub(crate) fn set_name(&self, name: String) {
+        self.inner.borrow_mut().name = name;
     }
 
     pub(crate) fn set_value(&self, value: u64) {
@@ -198,23 +206,35 @@ impl Symbol {
         inner.value += section_start;
         Ok(())
     }
+
+    pub(crate) fn display_header() -> String {
+        format!(
+            "{:<25} {:<8} {:<6} {:<10}{}",
+            "NAME", "VALUE", "SIZE", "TYPE", "SECTION"
+        )
+    }
 }
 
 impl std::fmt::Display for Symbol {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let section_ref = match self.section() {
             Some(s) => format!("{:p}", &*s),
-            None => "unresolved".to_string(),
+            None => "0x0".to_string(),
+        };
+
+        let section_name = match self.section() {
+            Some(s) => &*s.name(),
+            None => "-",
         };
 
         write!(
             f,
-            "{}\t{}\t{} B\t{:?}\t(SectionRef: {})",
+            "{:25} {:08X} {:06X} {:10} {:20}",
             self.name(),
             self.value(),
             self.size(),
-            self.symbol_type(),
-            section_ref,
+            format!("{:?}", self.symbol_type()),
+            format!("{} ({})", section_name, section_ref),
         )
     }
 }

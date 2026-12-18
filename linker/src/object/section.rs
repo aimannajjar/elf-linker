@@ -44,23 +44,6 @@ pub enum SectionType {
     Other(u32),
 }
 
-impl Display for SectionType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::SymbolTable => write!(f, "[Symbol Table]"),
-            Self::StringTable => write!(f, "[String Table]"),
-            Self::SectionStringTable => write!(f, "[Section String Table]"),
-            Self::SymbolStringTable => write!(f, "[Symbol String Table]"),
-            Self::DynamicSymbolTable => write!(f, "[Dyn Symbol Table]"),
-            Self::Program => write!(f, "[Program]"),
-            Self::Relocation => write!(f, "[Relocations]"),
-            Self::RelocationWithAddend => write!(f, "[RelocationsA]"),
-            Self::Uninitialized => write!(f, "[Uninitialized]"),
-            Self::Other(o) => write!(f, "[Other ({})]", o),
-        }
-    }
-}
-
 impl SectionBuilder {
     pub(crate) fn build(self) -> Section {
         Section {
@@ -154,10 +137,10 @@ impl Section {
         self.inner.borrow().file_offset
     }
 
-    pub(crate) fn display_col_header() -> String {
+    pub(crate) fn display_header() -> String {
         format!(
-            "{:<20} {:<8} {:<8} {:<12} {}",
-            "NAME", "FILE_OFF", "START", "SIZE", "TYPE"
+            "{:<20} {:<8} {:<8} {:<8} {:<8}",
+            "NAME", "OFFSET", "START", "SIZE", "TYPE"
         )
     }
 }
@@ -166,12 +149,12 @@ impl Display for Section {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{:<20} {:08X} {:08X} {:06X}\t{:100}\t(Ref: {:>p})",
+            "{:<20} {:08X} {:08X} {:06X}\t{:20}\t(Ref: {:>p})",
             self.name(),
             self.file_offset(),
             self.start(),
             self.size(),
-            self.section_type(),
+            format!("{:?}", self.section_type()),
             self
         )
     }

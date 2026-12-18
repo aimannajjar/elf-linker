@@ -67,23 +67,20 @@ impl RelocatableObject {
         let mut parser = ElfObjectParser::new(reader);
         let header = parser.read_headers()?;
 
-        log::debug!("found sections:");
-        log::debug!("{}", Section::display_col_header());
         let mut symtab_section = None;
         let mut strtab_section = None;
         let sections: Vec<Rc<Section>> = (0..header.section_count)
             .map(|i| parser.read_section(i as u16))
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
-            .map(|s| {
-                let s = Rc::new(s);
-                if s.section_type() == SectionType::SymbolTable {
-                    symtab_section = Some(s.clone())
-                } else if s.section_type() == SectionType::SymbolStringTable {
-                    strtab_section = Some(s.clone())
+            .map(|section| {
+                let section = Rc::new(section);
+                if section.section_type() == SectionType::SymbolTable {
+                    symtab_section = Some(section.clone())
+                } else if section.section_type() == SectionType::SymbolStringTable {
+                    strtab_section = Some(section.clone())
                 }
-                log::debug!("{}", s);
-                s
+                section
             })
             .collect();
 
@@ -95,7 +92,6 @@ impl RelocatableObject {
         let symtab_section = symtab_section.unwrap();
         let strtab_section = strtab_section.unwrap();
 
-        // TODO: crate an interator to interate through symbols in a symbol table
         let mut i = 0;
         let mut symbols = Vec::new();
         while let Some(symbol) = parser.read_symbol(&symtab_section, &strtab_section, i)? {
@@ -108,6 +104,10 @@ impl RelocatableObject {
                     )
                 })?;
                 symbol.set_section(section.clone());
+
+                if symbol.symbol_type() == SymbolType::Section {
+                    symbol.set_name(section.name())
+                }
             }
 
             symbols.push(Rc::new(symbol));
@@ -157,14 +157,15 @@ impl RelocatableObject {
 
 impl Display for RelocatableObject {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "RELOCATABLE OBJECT:\n")?;
-        write!(f, "* Sections:\n")?;
-        write!(f, "{}\n", Section::display_col_header())?;
+        write!(f, "RELOCATABLE OBJECT [{:p}]\n", self)?;
+        write!(f, "\n{:^80}\n", "SECTIONS\n")?;
+        write!(f, "{}\n", Section::display_header())?;
         for s in self.sections.iter() {
             write!(f, "{}\n", *s)?;
         }
 
-        write!(f, "* Symbol Table:\n")?;
+        write!(f, "\n{:^80}\n", "SYMBOL TABLE\n")?;
+        write!(f, "{}\n", Symbol::display_header())?;
         for sym in &self.symbols {
             write!(f, "{}\n", sym)?;
         }
@@ -438,12 +439,12 @@ impl std::fmt::Display for LoadableObject {
 
         if let Some(section_table) = &self.section_table {
             write!(f, "* Unmerged Sections:\n")?;
-            write!(f, "{}\n", Section::display_col_header())?;
+            write!(f, "{}\n", Section::display_header())?;
             write!(f, "{}", section_table)?;
         }
         if let Some(section_table) = &self.merged_section_table {
             write!(f, "* Merged Sections:\n")?;
-            write!(f, "{}\n", Section::display_col_header())?;
+            write!(f, "{}\n", Section::display_header())?;
             write!(f, "{}", section_table)?;
         }
 
