@@ -7,10 +7,8 @@ use crate::{
     },
     library::error::LibraryError,
     object::{
-        SymbolDefFlags,
-        relocation::RelocationTypeError,
-        section::SectionFlagsError,
-        symbol::{SymbolError, SymbolFlagsError},
+        SymbolDefFlags, relocation::RelocationTypeError, section::SectionFlagsError,
+        symbol::SymbolError,
     },
     utils::ParseError,
 };
@@ -67,9 +65,6 @@ pub enum RelocatableObjectError {
 
     #[error("invalid symbol flags")]
     InvalidSymbolFlags,
-
-    #[error("invalid symbol flags")]
-    ParseSymbolFlags(#[from] SymbolFlagsError),
 
     #[error("invalid relocation specification")]
     InvalidRelocation,

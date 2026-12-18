@@ -217,7 +217,7 @@ impl<'a> ElfObjectParser<'a> {
                 if (other & 0x0f) >> 2 == 0xff {
                     SymbolDefFlags::OTHER_SPECIAL
                 } else {
-                    SymbolDefFlags::empty()
+                    SymbolDefFlags::DEFINED
                 }
             }
         };

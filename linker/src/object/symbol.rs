@@ -1,6 +1,7 @@
 use super::Section;
 use std::{
     cell::RefCell,
+    fmt::Display,
     ops::{BitOr, BitOrAssign},
     rc::Rc,
     str::FromStr,
@@ -40,22 +41,12 @@ pub(crate) enum SymbolType {
 
 // ------------------- SymbolFlags Impl --------------------
 
-#[derive(Debug, thiserror::Error)]
-pub enum SymbolFlagsError {
-    #[error("invalid symbol flag: {}", .0)]
-    ParseError(char),
-}
-
 impl SymbolDefFlags {
-    pub(crate) const DEFINED: SymbolDefFlags = Self(1);
-    pub(crate) const UNDEFINED: SymbolDefFlags = Self(1 << 1);
-    pub(crate) const COMMON: SymbolDefFlags = Self(1 << 2);
-    pub(crate) const ABSOLUTE: SymbolDefFlags = Self(1 << 3);
-    pub(crate) const OTHER_SPECIAL: SymbolDefFlags = Self(1 << 4);
-
-    pub(crate) fn empty() -> Self {
-        SymbolDefFlags(0)
-    }
+    pub(crate) const DEFINED: SymbolDefFlags = Self(0);
+    pub(crate) const UNDEFINED: SymbolDefFlags = Self(1);
+    pub(crate) const COMMON: SymbolDefFlags = Self(1 << 1);
+    pub(crate) const ABSOLUTE: SymbolDefFlags = Self(1 << 2);
+    pub(crate) const OTHER_SPECIAL: SymbolDefFlags = Self(1 << 3);
 
     fn clone(&self) -> Self {
         SymbolDefFlags(self.0)
@@ -80,23 +71,17 @@ impl BitOr for SymbolDefFlags {
     }
 }
 
-impl FromStr for SymbolDefFlags {
-    type Err = SymbolFlagsError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let mut flags = SymbolDefFlags::empty();
-        for c in s.chars() {
-            match c {
-                'D' => flags |= SymbolDefFlags::DEFINED,
-                'U' => flags |= SymbolDefFlags::UNDEFINED,
-                'C' => flags |= SymbolDefFlags::COMMON,
-                _ => {
-                    return Err(SymbolFlagsError::ParseError(c));
-                }
-            }
-        }
-
-        Ok(flags)
+impl Display for SymbolDefFlags {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let out = match *self {
+            Self::DEFINED => "DEF",
+            Self::UNDEFINED => "UND",
+            Self::COMMON => "COM",
+            Self::ABSOLUTE => "ABS",
+            Self::OTHER_SPECIAL => &format!("Other ({})", self.0),
+            _ => panic!("BUG: malformed symbol flags")
+        };
+        write!(f, "{}", out)
     }
 }
 
@@ -209,8 +194,8 @@ impl Symbol {
 
     pub(crate) fn display_header() -> String {
         format!(
-            "{:<25} {:<8} {:<6} {:<10}{}",
-            "NAME", "VALUE", "SIZE", "TYPE", "SECTION"
+            "{:<25} {:<8} {:<6} {:10} {:<5}{}",
+            "NAME", "VALUE", "SIZE", "TYPE", "DEF", "SECTION"
         )
     }
 }
@@ -229,11 +214,12 @@ impl std::fmt::Display for Symbol {
 
         write!(
             f,
-            "{:25} {:08X} {:06X} {:10} {:20}",
+            "{:25} {:08X} {:06X} {:10} {:5} {:20}",
             self.name(),
             self.value(),
             self.size(),
             format!("{:?}", self.symbol_type()),
+            format!("{}", self.flags()),
             format!("{} ({})", section_name, section_ref),
         )
     }
