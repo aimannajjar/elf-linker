@@ -65,6 +65,12 @@ impl SectionBuilder {
     }
 
     #[inline]
+    pub(crate) fn section_type(mut self, section_type: SectionType) -> Self {
+        self.section_type = section_type;
+        self
+    }
+
+    #[inline]
     pub(crate) fn start(mut self, start: u64) -> Self {
         self.start = start;
         self
@@ -121,6 +127,10 @@ impl Section {
         self.inner.borrow().size
     }
 
+    pub(crate) fn flags(&self) -> SectionFlags {
+        self.inner.borrow().flags
+    }
+
     pub(crate) fn section_type(&self) -> SectionType {
         self.inner.borrow().section_type
     }
@@ -160,7 +170,7 @@ impl Display for Section {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct SectionFlags(u32);
 
 impl SectionFlags {

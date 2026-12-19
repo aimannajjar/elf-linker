@@ -71,7 +71,7 @@ impl Linker {
             output_object.add_input_object(&input_object)?;
         }
 
-        todo!();
+        // todo!();
 
         // --------------------
         // Read in libraries
@@ -102,7 +102,7 @@ impl Linker {
         // --------------------
         // Allocate storate for common symbols in .bss
         let bss_common = Rc::new(
-            Section::empty(".bss", SectionType::Program)
+            Section::empty(".bss", SectionType::Uninitialized)
                 .flags(SectionFlags::READ | SectionFlags::WRITE | SectionFlags::ALLOC)
                 .build(),
         );

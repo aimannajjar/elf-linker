@@ -42,11 +42,11 @@ pub(crate) enum SymbolType {
 // ------------------- SymbolFlags Impl --------------------
 
 impl SymbolDefFlags {
-    pub(crate) const DEFINED: SymbolDefFlags = Self(0);
-    pub(crate) const UNDEFINED: SymbolDefFlags = Self(1);
-    pub(crate) const COMMON: SymbolDefFlags = Self(1 << 1);
-    pub(crate) const ABSOLUTE: SymbolDefFlags = Self(1 << 2);
-    pub(crate) const OTHER_SPECIAL: SymbolDefFlags = Self(1 << 3);
+    pub(crate) const DEFINED: SymbolDefFlags = Self(1);
+    pub(crate) const UNDEFINED: SymbolDefFlags = Self(1 << 1);
+    pub(crate) const COMMON: SymbolDefFlags = Self(1 << 2);
+    pub(crate) const ABSOLUTE: SymbolDefFlags = Self(1 << 3);
+    pub(crate) const OTHER_SPECIAL: SymbolDefFlags = Self(1 << 4);
 
     fn clone(&self) -> Self {
         SymbolDefFlags(self.0)
@@ -79,7 +79,7 @@ impl Display for SymbolDefFlags {
             Self::COMMON => "COM",
             Self::ABSOLUTE => "ABS",
             Self::OTHER_SPECIAL => &format!("Other ({})", self.0),
-            _ => panic!("BUG: malformed symbol flags")
+            _ => panic!("BUG: malformed symbol flags"),
         };
         write!(f, "{}", out)
     }
@@ -134,7 +134,7 @@ impl Symbol {
     }
 
     pub(crate) fn in_special_section(&self) -> bool {
-        self.inner.borrow().flags.0 != 0
+        self.inner.borrow().flags != SymbolDefFlags::DEFINED
     }
 
     pub(crate) fn is_undefined(&self) -> bool {
@@ -181,7 +181,7 @@ impl Symbol {
         let section_start = section.start();
 
         log::debug!(
-            "resolved symbol `{}`; it's owner section {:p} starts at {}, old value is {}, new value is {}",
+            "resolved symbol `{}`; its original owner section {:p} starts at {}, old value is {}, new value is {}",
             inner.name,
             *section,
             section_start,

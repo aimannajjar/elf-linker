@@ -175,6 +175,12 @@ impl Display for RelocatableObject {
 
 // -------------- LoadableObject Impl -------------------
 impl LoadableObject {
+    const SKIP_SECTIONS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
+        let mut set = HashSet::new();
+        set.insert("_GLOBAL_OFFSET_TABLE_");
+        set
+    });
+
     pub(crate) fn empty() -> Self {
         LoadableObject {
             section_table: Some(SectionTable::empty()),
@@ -184,13 +190,17 @@ impl LoadableObject {
         }
     }
 
+    // This function must be called after all sections have already been added
+    // via [LoadableObject::add_section] method. This will set `section_table`
+    // field to None, and set `merged_section_table` to flattened merged table
+    // of all section with same name
     pub(crate) fn merge_sections(&mut self) -> Result<(), LoadableObjectError> {
         let section_table = self
             .section_table
             .take()
             .ok_or(LoadableObjectError::AlreadyMerged)?;
 
-        self.merged_section_table.replace(section_table.merge());
+        self.merged_section_table.replace(section_table.merge()?);
         Ok(())
     }
 
@@ -218,11 +228,14 @@ impl LoadableObject {
             .ok_or(LoadableObjectError::AddAfterMerge)?;
 
         for section in input_object.sections.iter() {
-            section_table.insert(section.clone())
+            if !Self::SKIP_SECTIONS.contains(section.name().as_str()) {
+                section_table.insert(section.clone())
+            }
         }
 
         // add symbols to our table
-        for symbol in &input_object.symbols {
+        // we skip first symbol because it's special undefined symbol
+        for symbol in &input_object.symbols[0..] {
             let mut copied = symbol.clone();
 
             // Handle duplicates
@@ -301,12 +314,16 @@ impl LoadableObject {
         Ok(())
     }
 
-    /// Goes through symbols in symbol table and resolve section_no to Sectoin reference
+    /// Goes through symbols in symbol table and resolve section_no to Section reference
     /// And then resolves their values (loc)
     pub(crate) fn resolve_symbol_values(&mut self) -> Result<(), LoadableObjectError> {
         for sym in self.symbol_table.values() {
-            sym.resolve_value()
-                .map_err(|e| LoadableObjectError::SymbolResolveError(e))?;
+            if sym.is_defined() {
+                sym.resolve_value()
+                    .map_err(|e| LoadableObjectError::SymbolResolveError(e))?;
+            } else {
+                log::debug!("won't resolve '{}' as it is still undefined", sym.name());
+            }
         }
 
         Ok(())
@@ -449,6 +466,7 @@ impl std::fmt::Display for LoadableObject {
         }
 
         write!(f, "* Symbol Table:\n")?;
+        write!(f, "{}\n", Symbol::display_header())?;
         for sym in self.symbol_table.values() {
             write!(f, "{}\n", sym)?;
         }

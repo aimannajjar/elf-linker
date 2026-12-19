@@ -4,13 +4,9 @@ use crate::{
     elf::{
         header::ElfHeaderError, section::ElfSectionError, string_table::ElfStringTableError,
         symbol::ElfSymbolError,
-    },
-    library::error::LibraryError,
-    object::{
-        SymbolDefFlags, relocation::RelocationTypeError, section::SectionFlagsError,
-        symbol::SymbolError,
-    },
-    utils::ParseError,
+    }, library::error::LibraryError, object::{
+        SymbolDefFlags, relocation::RelocationTypeError, section::SectionFlagsError, section_table::MergeError, symbol::SymbolError,
+    }, utils::ParseError,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -113,6 +109,9 @@ pub(crate) enum LoadableObjectError {
 
     #[error("cannot merge sections more than once")]
     AlreadyMerged,
+
+    #[error("error merging sections")]
+    MergeError(#[from] MergeError),
 
     #[error("multiple definitions found of symbol `{}`", .0)]
     MultipleSymbolDefinitions(String),

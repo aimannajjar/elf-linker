@@ -13,6 +13,7 @@ fn main() -> Result<()> {
     env_logger::init();
     Linker::new()
         .add_object(PathBuf::from("test.o"))
+        .add_object(PathBuf::from("test2.o"))
         .add_library(PathBuf::from("libexample"))
         .link()?;
     Ok(())

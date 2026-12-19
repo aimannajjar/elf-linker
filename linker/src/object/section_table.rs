@@ -11,7 +11,7 @@ use super::SectionFlags;
 /// It can be converted into [MergedSectionTable] by calling [SectionTable::merge]
 #[derive(Debug)]
 pub(crate) struct SectionTable {
-    sections: IndexMap<String, Vec<Rc<Section>>>,
+    section_map: IndexMap<String, Vec<Rc<Section>>>,
 }
 
 /// MergedSectionTable is flattened version of [SectionTable]
@@ -31,34 +31,42 @@ pub(crate) struct MergedSection {
     pub(crate) inner_sections: Vec<Rc<Section>>,
 }
 
+// --------------- SectionTable Errors --------------/
+#[derive(Debug, thiserror::Error)]
+pub enum MergeError {
+    #[error("error merging '{}': found two different types: '{:?}' and '{:?}'", .0, .1, .2)]
+    SectionTypeMismatch(String, SectionType, SectionType),
+}
+
 // --------------- SectionTable Impl ----------------/
 impl SectionTable {
     pub(crate) fn empty() -> Self {
         Self {
-            sections: IndexMap::new(),
+            section_map: IndexMap::new(),
         }
     }
 
     pub(crate) fn insert(&mut self, section: Rc<Section>) {
-        let sections = self.sections.entry(section.name()).or_default();
+        let sections = self.section_map.entry(section.name()).or_default();
         sections.push(section);
     }
 
     // Merge sections with same name into one section
-    pub(crate) fn merge(self) -> MergedSectionTable {
+    // This will consume the section table and return a MergedSectionTable instance
+    pub(crate) fn merge(self) -> Result<MergedSectionTable, MergeError> {
         let mut merged_table = MergedSectionTable::empty();
-        self.sections.into_iter().for_each(|(name, sections)| {
+        for (name, sections) in self.section_map {
             merged_table
                 .sections
-                .insert(name.clone(), MergedSection::from_sections(name, sections));
-        });
-        merged_table
+                .insert(name.clone(), MergedSection::from_sections(name, sections)?);
+        }
+        Ok(merged_table)
     }
 }
 
 impl Display for SectionTable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for (_, group) in self.sections.iter() {
+        for (_, group) in self.section_map.iter() {
             for section in group.iter() {
                 write!(f, "{}\n", *section)?;
             }
@@ -87,18 +95,37 @@ impl std::fmt::Display for MergedSectionTable {
 
 // ---------------- MergedSection Impl ------------------
 impl MergedSection {
-    pub fn from_sections(name: String, sections: Vec<Rc<Section>>) -> MergedSection {
-        let total_size = sections.iter().map(|m| m.size()).sum();
-        MergedSection {
-            // TODO: handle flags appropriately
-            // TODO: might also be a good point to warn on non-zero start addresses as we ignore
-            // these when we build a merged section
+    pub fn from_sections(
+        name: String,
+        sections: Vec<Rc<Section>>,
+    ) -> Result<MergedSection, MergeError> {
+        let mut section_type = None;
+        let mut total_size = 0;
+        let mut flags = SectionFlags::empty();
+        for section in &sections {
+            total_size += section.size();
+            flags |= section.flags();
+            if let Some(prev_type) = section_type
+                && prev_type != section.section_type()
+            {
+                return Err(MergeError::SectionTypeMismatch(
+                    section.name(),
+                    prev_type,
+                    section.section_type(),
+                ));
+            } else {
+                section_type = Some(section.section_type());
+            }
+        }
+
+        Ok(MergedSection {
             section: Section::empty(&name, SectionType::Program)
                 .size(total_size)
                 .flags(SectionFlags::empty())
+                .section_type(section_type.unwrap_or(SectionType::Uninitialized))
                 .build(),
             inner_sections: sections,
-        }
+        })
     }
 
     pub(crate) fn set_address_aligned(&self, start: u64, alignment: u64) -> u64 {
