@@ -4,7 +4,6 @@ use std::{
     fmt::Display,
     ops::{BitOr, BitOrAssign},
     rc::Rc,
-    str::FromStr,
 };
 
 /// Symbol is thin wrapper around SymbolCell

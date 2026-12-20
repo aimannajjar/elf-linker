@@ -36,11 +36,20 @@ pub(crate) enum TokenType {
     #[token(delimiter = ':')]
     Colon,
 
+    #[token(delimiter = ',')]
+    Comma,
+
     /* Literals */
-    // Identifier(&'src str),
-    // Hex(u32),
-    // Number(u32),
-    // String(&'a str),
+    #[token(string)]
+    String,
+
+    #[token(hex)]
+    Hex,
+
+    #[token(decimal)]
+    Decimal,
+
+    Identifier,
 
 }
 
@@ -61,10 +70,10 @@ impl<'src> From<TokenMatch<'src, TokenType>> for Token<'src> {
 }
 
 impl<'src> Token<'src> {
-    pub(crate) fn scan_token(lexer: &mut Lexer<'src>) -> Option<Token<'src>> {
+    pub(crate) fn scan_token(lexer: &mut Lexer<'src>) -> Result<Token<'src>, lex_tokenizer::Error> {
         match Tokenizer::scan_token(lexer) {
-            Some(token_match) => Some(token_match.into()),
-            None => None,
+            Ok(token_match) => Ok(token_match.into()),
+            Err(e) => Err(e),
         }
     }
 }

@@ -1,6 +1,6 @@
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{Data, DeriveInput, Expr, parse_macro_input};
+use syn::{Data, DeriveInput, parse_macro_input};
 
 #[proc_macro_derive(Tokenize, attributes(token))]
 pub fn derive_tokenize(input: TokenStream) -> TokenStream {
@@ -22,10 +22,10 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     let enum_name = &input.ident;
     let mut delimiter_defintions = Vec::new();
     let mut keyword_defintions = Vec::new();
-    let mut string_exists = false;
+    let mut string_definition = None;
     let mut id_exists = false;
-    let mut hex_exists = false;
-    let mut number_exists = false;
+    let mut hex_definition = None;
+    let mut dec_definition = None;
     for variant in &data.variants {
         let token_attr = variant
             .attrs
@@ -33,9 +33,9 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             .find(|attr| attr.path().is_ident("token"));
         if let Some(attr) = token_attr {
             attr.parse_nested_meta(|meta| {
+                let variant_name = &variant.ident;
                 if meta.path.is_ident("keyword") {
                     let keyword = meta.value()?.parse::<syn::LitStr>()?.value();
-                    let variant_name = &variant.ident;
                     keyword_defintions.push((
                         keyword.len(),
                         quote! {
@@ -44,18 +44,19 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                     ));
                 } else if meta.path.is_ident("delimiter") {
                     let delimiter = meta.value()?.parse::<syn::LitChar>()?.value();
-                    let variant_name = &variant.ident;
                     delimiter_defintions.push(quote! {
                         TokenDefinition::Delimiter(#delimiter, #enum_name::#variant_name)
                     });
                 } else if meta.path.is_ident("string") {
-                    if string_exists {
+                    if string_definition.is_some() {
                         return Err(syn::Error::new_spanned(
                             meta.path,
                             "cannot have multiple string token types",
                         ));
                     }
-                    string_exists = true;
+                    string_definition = Some(quote! {
+                        Some(TokenDefinition::LiteralString(#enum_name::#variant_name))
+                    });
                 } else if meta.path.is_ident("identifier") {
                     if id_exists {
                         return Err(syn::Error::new_spanned(
@@ -65,21 +66,25 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                     }
                     id_exists = true;
                 } else if meta.path.is_ident("hex") {
-                    if hex_exists {
+                    if hex_definition.is_some() {
                         return Err(syn::Error::new_spanned(
                             meta.path,
                             "cannot have multiple hex token types",
                         ));
                     }
-                    hex_exists = true;
-                } else if meta.path.is_ident("number") {
-                    if number_exists {
+                    hex_definition = Some(quote! {
+                        Some(TokenDefinition::LiteralHex(#enum_name::#variant_name))
+                    });
+                } else if meta.path.is_ident("decimal") {
+                    if dec_definition.is_some() {
                         return Err(syn::Error::new_spanned(
                             meta.path,
-                            "cannot have multiple identifier number token types",
+                            "cannot have multiple decimal token types",
                         ));
                     }
-                    number_exists = true;
+                    dec_definition = Some(quote! {
+                        Some(TokenDefinition::LiteralDecimal(#enum_name::#variant_name))
+                    });
                 } else {
                     return Err(meta.error("unsupported token class"));
                 }
@@ -94,6 +99,9 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
 
     keyword_defintions.sort_by(|a, b| b.0.cmp(&a.0));
     let keyword_defintions = keyword_defintions.into_iter().map(|e| e.1);
+    let string_definition = string_definition.unwrap_or(quote! { None });
+    let hex_definition = hex_definition.unwrap_or(quote! { None });
+    let dec_definition = dec_definition.unwrap_or(quote! { None });
 
     Ok(quote! {
 
@@ -122,8 +130,11 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                 }).is_some()
             }
 
-            pub fn scan_token<'a, T: lex_tokenizer::Lex<'a>>(lexer: &mut T) -> Option<TokenMatch<'a, #enum_name>> {
-
+            pub fn scan_token<'a, T: lex_tokenizer::Lex<'a>>(lexer: &mut T) -> Result<TokenMatch<'a, #enum_name>, lex_tokenizer::Error> {
+                let string_definition = #string_definition;
+                let dec_def = #dec_definition;
+                let hex_def = #hex_definition;
+                let scan_ids = #id_exists;
 
                 // First let's rule out delimiters
                 let token_match = DELIMITER_DEFINITIONS
@@ -141,18 +152,79 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                                 None
                             }
                         }
-                        _ => None,
+                        _ => None
                     });
 
                 if token_match.is_some() {
-                    return token_match;
+                    return Ok(token_match.unwrap());
                 }
 
-                // It wasn't a delimiter,let's scan ahead as much possible until we run into a
-                // delimiter
+
+                // Is it a string?
+                if let Some(string_definition) = string_definition &&
+                   let Some(c) = lexer.peek_char() && c == '"' &&
+                   let TokenDefinition::LiteralString(string_type) = string_definition {
+
+                    let mut str_token_len = 1;
+                    while let Some(c) = lexer.peek_char_at(str_token_len) && c != '"' {
+                        str_token_len += 1
+                    }
+
+                    let end = lexer.peek_char_at(str_token_len).ok_or(lex_tokenizer::Error::UnterminatedStringLiteral)?;
+                    if end != '"' {
+                        return Err(lex_tokenizer::Error::UnterminatedStringLiteral)
+                    }
+
+                    return Ok(TokenMatch {
+                        token_type: string_type,
+                        slice: lexer.peek_slice(str_token_len+1).unwrap(),
+                    })
+                }
+
+                // Maybe a number
+                if let Some(c) = lexer.peek_char() && c.is_digit(10) {
+                    
+                    // let's check if it's a hexadecmial
+                    if let Some(c) = lexer.peek_char_at(1) && c == 'x' &&
+                       let Some(hex_def) = hex_def &&
+                       let TokenDefinition::LiteralHex(hex_type) = hex_def {
+                            let mut hex_len = 2;
+                            while let Some(c) = lexer.peek_char_at(hex_len) && !Tokenizer::is_delimiter(c) {
+                                if !c.is_digit(16) {
+                                    return Err(lex_tokenizer::Error::InvalidHex)
+                                }
+                                hex_len += 1
+                            }
+
+                            return Ok(TokenMatch {
+                                token_type: hex_type,
+                                slice: lexer.peek_slice(hex_len).unwrap(),
+                            });
+                    } else {
+                        // maybe a decimal
+                      if let Some(dec_def) = dec_def && 
+                         let TokenDefinition::LiteralDecimal(dec_type) = dec_def {
+                            let mut dec_len = 1;
+                            while let Some(c) = lexer.peek_char_at(dec_len) && !Tokenizer::is_delimiter(c) {
+                                if !c.is_digit(10) {
+                                    return Err(lex_tokenizer::Error::InvalidDecimal)
+                                }
+                                dec_len += 1
+                            }
+
+                            return Ok(TokenMatch {
+                                token_type: dec_type,
+                                slice: lexer.peek_slice(dec_len).unwrap(),
+                            });
+                        }
+                    }
+                }
+
+                // It wasn't a delimiter nor literal string,let's scan ahead as much possible until we run into a
+                // delimiter and test for keywords
                 let mut id_token_len = 0;
                 while let Some(c) = lexer.peek_char_at(id_token_len) && !Tokenizer::is_delimiter(c) {
-                    id_token_len += 1
+                    id_token_len += 1;
                 }
 
                 let token_match = KEYWORD_DEFINITIONS
@@ -179,7 +251,15 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                         _ => None,
                     });
 
-                token_match
+                if token_match.is_some() {
+                    return Ok(token_match.unwrap())
+                }
+
+
+                // Must be an identiifer
+
+                // let token_match = None;
+                return Err(lex_tokenizer::Error::NoMatch);
             }
         }
 

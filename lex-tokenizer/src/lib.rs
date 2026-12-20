@@ -2,8 +2,9 @@ pub enum TokenDefinition<T> {
     Delimiter(char, T),
     Keyword(&'static str, T),
     LiteralString(T),
-    LiteralNumber(T),
-    Other,
+    LiteralDecimal(T),
+    LiteralHex(T),
+    Identifier(&'static str, T),
 }
 
 
@@ -18,3 +19,10 @@ pub struct TokenMatch<'a, T> {
     pub slice: &'a str,
 }
 
+
+pub enum Error {
+    NoMatch,
+    UnterminatedStringLiteral,
+    InvalidHex,
+    InvalidDecimal,
+}
