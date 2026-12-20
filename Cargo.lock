@@ -160,29 +160,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "lex-tokenizer"
-version = "0.1.0"
-
-[[package]]
-name = "lex-tokenizer-macros"
-version = "0.1.0"
-dependencies = [
- "lex-tokenizer",
- "proc-macro2",
- "quote",
- "syn",
-]
-
-[[package]]
 name = "linker"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "env_logger",
  "indexmap",
- "lex-tokenizer",
- "lex-tokenizer-macros",
  "log",
+ "simple-lexer",
+ "simple-lexer-macros",
  "thiserror",
 ]
 
@@ -280,6 +266,22 @@ name = "serde_derive"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+]
+
+[[package]]
+name = "simple-lexer"
+version = "0.1.0"
+dependencies = [
+ "simple-lexer-macros",
+]
+
+[[package]]
+name = "simple-lexer-macros"
+version = "0.1.0"
 dependencies = [
  "proc-macro2",
  "quote",

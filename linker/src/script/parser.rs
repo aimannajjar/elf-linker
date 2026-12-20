@@ -1,4 +1,6 @@
-use crate::script::{Script, lexer::Lexer};
+use simple_lexer::{Lexer, Luxor};
+
+use crate::script::{Script, token::TokenType};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ScriptError {
@@ -18,8 +20,7 @@ impl Parser {
     }
 
     pub(crate) fn parse(self) -> Result<Script, ScriptError> {
-
-        let mut lexer = Lexer::from_source(&self.source);
+        let mut lexer: Luxor<Lexer, TokenType> = Luxor::from_source(&self.source);
 
         if let Some(token) = lexer.next_token() {
             println!("token: {:?}", token);

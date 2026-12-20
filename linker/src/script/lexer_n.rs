@@ -1,9 +1,7 @@
 //! Lexer module converts a Linker script source string into a stream of tokens
 
-use lex_tokenizer::Lex;
+use lex_tokenizer::{Lex, TokenMatch, Tokenizer};
 use std::{iter::Peekable, str::Chars};
-
-use crate::script::token::Token;
 
 pub(crate) struct Lexer<'src> {
     source: &'src str,
@@ -35,7 +33,7 @@ impl<'src> Lexer<'src> {
         }
     }
 
-    pub(crate) fn next_token(&mut self) -> Option<Token<'src>> {
+    pub(crate) fn next_token(&mut self) -> Option<TokenMatch<'src>> {
         // consume whitespaces
         while let Some(c) = self.peek_char()
             && c.is_whitespace()
@@ -43,16 +41,19 @@ impl<'src> Lexer<'src> {
             self.next_char();
         }
 
-        let Ok(tok) = Token::scan_token(self) else {
+        let Ok(tok) = Tokenizer::scan_token(self) else {
             return None;
         };
+
+
         self.advance(tok.slice.len());
+
         Some(tok)
     }
 
     pub(crate) fn advance(&mut self, len: usize) {
-        self.position = (self.position + len + 1).clamp(0, self.source.len());
-        self.iter.nth(len);
+        self.position = (self.position + len).clamp(0, self.source.len());
+        self.iter.nth(len - 1);
     }
 
     pub(crate) fn next_char(&mut self) -> Option<char> {
@@ -76,7 +77,7 @@ mod tests {
 
     #[test]
     pub fn test_lexer() {
-        let src = " OUTPUT_FORMAT SECTION { \"This is a string literal\", 0xdeadbeef 2024 }";
+        let src = " OUTPUT_FORMAT SECTION; MyDoc = { \"This is a string literal\", 0xdeadbeef 2024 }";
         let mut lexer = Lexer::from_source(src);
 
         let token = lexer.next_token().unwrap();
@@ -88,12 +89,28 @@ mod tests {
         assert_eq!(token.slice, "SECTION");
 
         let token = lexer.next_token().unwrap();
+        assert_eq!(token.token_type, TokenType::Semicolon);
+        assert_eq!(token.slice, ";");
+
+        let token = lexer.next_token().unwrap();
+        assert_eq!(token.token_type, TokenType::Identifier);
+        assert_eq!(token.slice, "MyDoc");
+
+        let token = lexer.next_token().unwrap();
+        assert_eq!(token.token_type, TokenType::Equals);
+        assert_eq!(token.slice, "=");
+
+        let token = lexer.next_token().unwrap();
         assert_eq!(token.token_type, TokenType::LeftBrace);
         assert_eq!(token.slice, "{");
 
         let token = lexer.next_token().unwrap();
         assert_eq!(token.token_type, TokenType::String);
         assert_eq!(token.slice, "\"This is a string literal\"");
+
+        let token = lexer.next_token().unwrap();
+        assert_eq!(token.token_type, TokenType::Comma);
+        assert_eq!(token.slice, ",");
 
         let token = lexer.next_token().unwrap();
         assert_eq!(token.token_type, TokenType::Hex);

@@ -23,7 +23,7 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     let mut delimiter_defintions = Vec::new();
     let mut keyword_defintions = Vec::new();
     let mut string_definition = None;
-    let mut id_exists = false;
+    let mut id_definition = None;
     let mut hex_definition = None;
     let mut dec_definition = None;
     for variant in &data.variants {
@@ -58,13 +58,15 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                         Some(TokenDefinition::LiteralString(#enum_name::#variant_name))
                     });
                 } else if meta.path.is_ident("identifier") {
-                    if id_exists {
+                    if id_definition.is_some() {
                         return Err(syn::Error::new_spanned(
                             meta.path,
                             "cannot have multiple identifier token types",
                         ));
                     }
-                    id_exists = true;
+                    id_definition = Some(quote! {
+                        Some(TokenDefinition::Identifier(#enum_name::#variant_name))
+                    });
                 } else if meta.path.is_ident("hex") {
                     if hex_definition.is_some() {
                         return Err(syn::Error::new_spanned(
@@ -85,6 +87,7 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                     dec_definition = Some(quote! {
                         Some(TokenDefinition::LiteralDecimal(#enum_name::#variant_name))
                     });
+                } else if meta.path.is_ident("identifier") {
                 } else {
                     return Err(meta.error("unsupported token class"));
                 }
@@ -102,6 +105,7 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     let string_definition = string_definition.unwrap_or(quote! { None });
     let hex_definition = hex_definition.unwrap_or(quote! { None });
     let dec_definition = dec_definition.unwrap_or(quote! { None });
+    let id_definition = id_definition.unwrap_or(quote! { None });
 
     Ok(quote! {
 
@@ -113,9 +117,9 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             #(#keyword_defintions),*
         ];
 
-        pub struct Tokenizer;
+        use ::simple_lexer::{Lex, Lexer, Tokenizer};
 
-        impl Tokenizer {
+        impl<'a> Tokenizer<'a, #enum_name> for Lexer<'a> {
 
             fn is_delimiter(c: char) -> bool {
                 if c.is_whitespace() {
@@ -130,23 +134,23 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                 }).is_some()
             }
 
-            pub fn scan_token<'a, T: lex_tokenizer::Lex<'a>>(lexer: &mut T) -> Result<TokenMatch<'a, #enum_name>, lex_tokenizer::Error> {
-                let string_definition = #string_definition;
-                let dec_def = #dec_definition;
-                let hex_def = #hex_definition;
-                let scan_ids = #id_exists;
+            fn scan_token(&mut self) -> Result<TokenMatch<'a, #enum_name>, ::simple_lexer::Error> {
+                let string_definition: Option<TokenDefinition<#enum_name>> = #string_definition;
+                let dec_def: Option<TokenDefinition<#enum_name>> = #dec_definition;
+                let hex_def: Option<TokenDefinition<#enum_name>> = #hex_definition;
+                let id_def: Option<TokenDefinition<#enum_name>> = #id_definition;
 
                 // First let's rule out delimiters
                 let token_match = DELIMITER_DEFINITIONS
                     .iter()
                     .find_map(|token_def| match token_def {
                         TokenDefinition::Delimiter(c, t) => {
-                            if let Some(next) = lexer.peek_char()
+                            if let Some(next) = self.peek_char()
                                 && next == *c
                             {
                                 Some(TokenMatch {
                                     token_type: *t,
-                                    slice: lexer.peek_slice(1).unwrap(),
+                                    slice: self.peek_slice(1).unwrap(),
                                 })
                             } else {
                                 None
@@ -162,87 +166,91 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
 
                 // Is it a string?
                 if let Some(string_definition) = string_definition &&
-                   let Some(c) = lexer.peek_char() && c == '"' &&
+                   let Some(c) = self.peek_char() && c == '"' &&
                    let TokenDefinition::LiteralString(string_type) = string_definition {
 
                     let mut str_token_len = 1;
-                    while let Some(c) = lexer.peek_char_at(str_token_len) && c != '"' {
+                    while let Some(c) = self.peek_char_at(str_token_len) && c != '"' {
                         str_token_len += 1
                     }
 
-                    let end = lexer.peek_char_at(str_token_len).ok_or(lex_tokenizer::Error::UnterminatedStringLiteral)?;
+                    let end = self.peek_char_at(str_token_len).ok_or(::simple_lexer::Error::UnterminatedStringLiteral)?;
                     if end != '"' {
-                        return Err(lex_tokenizer::Error::UnterminatedStringLiteral)
+                        return Err(::simple_lexer::Error::UnterminatedStringLiteral)
                     }
 
                     return Ok(TokenMatch {
                         token_type: string_type,
-                        slice: lexer.peek_slice(str_token_len+1).unwrap(),
+                        slice: self.peek_slice(str_token_len+1).unwrap(),
                     })
                 }
 
                 // Maybe a number
-                if let Some(c) = lexer.peek_char() && c.is_digit(10) {
-                    
+                if let Some(c) = self.peek_char() && c.is_digit(10) {
                     // let's check if it's a hexadecmial
-                    if let Some(c) = lexer.peek_char_at(1) && c == 'x' &&
+                    if let Some(c) = self.peek_char_at(1) && c == 'x' &&
                        let Some(hex_def) = hex_def &&
                        let TokenDefinition::LiteralHex(hex_type) = hex_def {
                             let mut hex_len = 2;
-                            while let Some(c) = lexer.peek_char_at(hex_len) && !Tokenizer::is_delimiter(c) {
+                            while let Some(c) = self.peek_char_at(hex_len) && ! Self::is_delimiter(c) {
                                 if !c.is_digit(16) {
-                                    return Err(lex_tokenizer::Error::InvalidHex)
+                                    return Err(::simple_lexer::Error::InvalidHex)
                                 }
                                 hex_len += 1
                             }
 
                             return Ok(TokenMatch {
                                 token_type: hex_type,
-                                slice: lexer.peek_slice(hex_len).unwrap(),
+                                slice: self.peek_slice(hex_len).unwrap(),
                             });
-                    } else {
-                        // maybe a decimal
-                      if let Some(dec_def) = dec_def && 
-                         let TokenDefinition::LiteralDecimal(dec_type) = dec_def {
-                            let mut dec_len = 1;
-                            while let Some(c) = lexer.peek_char_at(dec_len) && !Tokenizer::is_delimiter(c) {
-                                if !c.is_digit(10) {
-                                    return Err(lex_tokenizer::Error::InvalidDecimal)
-                                }
-                                dec_len += 1
-                            }
+                    }  else {
+                         // maybe a decimal
+                         if let Some(dec_def) = dec_def &&
+                            let TokenDefinition::LiteralDecimal(dec_type) = dec_def {
+                               let mut dec_len = 1;
+                               while let Some(c) = self.peek_char_at(dec_len) && ! Self::is_delimiter(c) {
+                                   if !c.is_digit(10) {
+                                       return Err(::simple_lexer::Error::InvalidDecimal)
+                                   }
+                                   dec_len += 1
+                               }
 
-                            return Ok(TokenMatch {
-                                token_type: dec_type,
-                                slice: lexer.peek_slice(dec_len).unwrap(),
-                            });
-                        }
+                               return Ok(TokenMatch {
+                                   token_type: dec_type,
+                                   slice: self.peek_slice(dec_len).unwrap(),
+                               });
+                         }
                     }
                 }
 
                 // It wasn't a delimiter nor literal string,let's scan ahead as much possible until we run into a
                 // delimiter and test for keywords
                 let mut id_token_len = 0;
-                while let Some(c) = lexer.peek_char_at(id_token_len) && !Tokenizer::is_delimiter(c) {
+                while let Some(c) = self.peek_char_at(id_token_len) && ! Self::is_delimiter(c) {
                     id_token_len += 1;
                 }
+
+                println!("Testin '{:?}'", self.peek_slice(id_token_len));
 
                 let token_match = KEYWORD_DEFINITIONS
                     .iter()
                     .filter(|def| {
                         if let TokenDefinition::Keyword(keyword, _) = def && keyword.len() == id_token_len {
+                            println!("Is it '{}' ? ", keyword);
                             return true;
                         }
                         false
                     })
                     .find_map(|token_def| match token_def {
                         TokenDefinition::Keyword(keyword, t) => {
-                            if let Some(next_slice) = lexer.peek_slice(keyword.len())
+
+                            println!("Is it '{}' ? ", keyword);
+                            if let Some(next_slice) = self.peek_slice(keyword.len())
                                 && next_slice == *keyword
                             {
                                 Some(TokenMatch {
                                     token_type: *t,
-                                    slice: lexer.peek_slice(keyword.len()).unwrap(),
+                                    slice: self.peek_slice(keyword.len()).unwrap(),
                                 })
                             } else {
                                 None
@@ -255,11 +263,16 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                     return Ok(token_match.unwrap())
                 }
 
-
                 // Must be an identiifer
+                if let Some(id_def) = id_def && 
+                    let TokenDefinition::Identifier(id_type) = id_def {
+                    return Ok(TokenMatch {
+                        token_type: id_type,
+                        slice: self.peek_slice(id_token_len).unwrap(),
+                    })
+                }
 
-                // let token_match = None;
-                return Err(lex_tokenizer::Error::NoMatch);
+                return Err(::simple_lexer::Error::NoMatch);
             }
         }
 

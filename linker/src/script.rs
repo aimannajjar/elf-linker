@@ -2,7 +2,7 @@
 //! and also the parsed [Script] abstraction that can be used to 
 //! guide the linker
 
-pub(crate) mod lexer;
+// pub(crate) mod lexer_n;
 pub(crate) mod parser;
 pub(crate) mod token;
 
