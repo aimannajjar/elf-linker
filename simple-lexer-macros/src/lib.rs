@@ -230,21 +230,16 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                     id_token_len += 1;
                 }
 
-                println!("Testin '{:?}'", self.peek_slice(id_token_len));
-
                 let token_match = KEYWORD_DEFINITIONS
                     .iter()
                     .filter(|def| {
                         if let TokenDefinition::Keyword(keyword, _) = def && keyword.len() == id_token_len {
-                            println!("Is it '{}' ? ", keyword);
                             return true;
                         }
                         false
                     })
                     .find_map(|token_def| match token_def {
                         TokenDefinition::Keyword(keyword, t) => {
-
-                            println!("Is it '{}' ? ", keyword);
                             if let Some(next_slice) = self.peek_slice(keyword.len())
                                 && next_slice == *keyword
                             {
