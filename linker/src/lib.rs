@@ -1,8 +1,11 @@
 mod elf;
 pub mod library;
 pub mod object;
+pub(crate) mod script;
 mod utils;
 
+use std::fs::File;
+use std::io::{self, Read};
 use std::{path::PathBuf, rc::Rc};
 
 use anyhow::{Context, Result};
@@ -11,6 +14,7 @@ use crate::library::Library;
 use crate::object::{
     LoadableObject, RelocatableObject, Section, SectionFlags, SectionType, SymbolDefFlags,
 };
+use crate::script::Script;
 use crate::utils::align_up;
 
 // TODO: make it configurable, currently used for aligning segments only
@@ -25,16 +29,30 @@ const PAGE_SIZE: u64 = 1 << 12;
 pub struct Linker {
     object_paths: Vec<PathBuf>,
     library_paths: Vec<PathBuf>,
+    script_source: String,
+    script: Option<Script>,
 }
 
 // ------------------ Linker Impl ---------------------
 
+#[derive(Debug, thiserror::Error)]
+pub enum LinkerError {
+    #[error("i/o error while reading script")]
+    ScriptIOError(#[from] io::Error),
+}
+
 impl Linker {
-    pub fn new() -> Self {
-        Self {
+    pub fn new(script: PathBuf) -> Result<Self, LinkerError> {
+        let mut file = File::open(script)?;
+        let mut script = String::new();
+        file.read_to_string(&mut script)?;
+
+        Ok(Self {
             object_paths: Vec::new(),
             library_paths: Vec::new(),
-        }
+            script_source: script,
+            script: None,
+        })
     }
 
     pub fn add_object(mut self, path: PathBuf) -> Self {
@@ -47,8 +65,14 @@ impl Linker {
         self
     }
 
+    fn parse_script(&mut self) -> Script {
+        todo!()
+    }
+
     pub fn link(self) -> Result<LoadableObject> {
         let mut output_object = LoadableObject::empty();
+
+        // Parse linker script
 
         // --------------------
         // Read in input object files

@@ -9,7 +9,7 @@ use linker::Linker;
 
 fn main() -> Result<()> {
     env_logger::init();
-    Linker::new()
+    Linker::new("./example/script.ld".into())?
         .add_object(PathBuf::from("./example/test.o"))
         .add_object(PathBuf::from("./example/test2.o"))
         // .add_library(PathBuf::from("libexample"))
