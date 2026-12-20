@@ -5,7 +5,7 @@ pub(crate) enum ScriptError {
 
 }
 
-struct Parser {
+pub(crate) struct Parser {
     source: String,
 }
 
@@ -17,12 +17,15 @@ impl Parser {
         }
     }
 
-
     pub(crate) fn parse(self) -> Result<Script, ScriptError> {
 
-        let lexer = Lexer::from_source(&self.source);
+        let mut lexer = Lexer::from_source(&self.source);
 
-        todo!()
+        if let Some(token) = lexer.next_token() {
+            println!("token: {:?}", token);
+        }
+
+        Ok(Script { output_sections: Vec::new() })
 
     }
 }

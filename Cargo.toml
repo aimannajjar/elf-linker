@@ -1,4 +1,8 @@
 [workspace]
-members = ["linker", "linker-macros"]
+members = ["lex-tokenizer","linker", "lex-tokenizer-macros"]
 resolver = "2"
+
+[workspace.dependencies]
+lex-tokenizer = { version = "0.1.0", path = "./lex-tokenizer" }
+lex-tokenizer-macros = { version = "0.1.0", path = "./lex-tokenizer-macros" }
 

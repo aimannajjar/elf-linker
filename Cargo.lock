@@ -160,23 +160,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "lex-tokenizer"
+version = "0.1.0"
+
+[[package]]
+name = "lex-tokenizer-macros"
+version = "0.1.0"
+dependencies = [
+ "lex-tokenizer",
+ "proc-macro2",
+ "quote",
+ "syn",
+]
+
+[[package]]
 name = "linker"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "env_logger",
  "indexmap",
+ "lex-tokenizer",
+ "lex-tokenizer-macros",
  "log",
  "thiserror",
-]
-
-[[package]]
-name = "linker-macros"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn",
 ]
 
 [[package]]

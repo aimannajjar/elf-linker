@@ -73,6 +73,8 @@ impl Linker {
         let mut output_object = LoadableObject::empty();
 
         // Parse linker script
+        let script = script::parser::Parser::from_source(self.script_source).parse()?;
+        println!("Script: {:?}", script);
 
         // --------------------
         // Read in input object files

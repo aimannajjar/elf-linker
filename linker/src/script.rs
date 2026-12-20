@@ -8,6 +8,8 @@ pub(crate) mod token;
 
 
 /// Script mainly indicate how the output linked object should be composed
+#[derive(Debug)]
+#[allow(dead_code)]
 pub(crate) struct Script {
     output_sections: Vec<String>,
 }

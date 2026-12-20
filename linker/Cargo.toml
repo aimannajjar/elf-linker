@@ -9,6 +9,8 @@ env_logger = { version = "0.11.13", optional = true }
 indexmap = "2.15.0"
 log = "0.4.35"
 thiserror = "2.0.21"
+lex-tokenizer = { workspace = true }
+lex-tokenizer-macros = { workspace = true }
 
 
 [features]

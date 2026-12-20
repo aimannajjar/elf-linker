@@ -1,6 +1,7 @@
 //! Lexer module converts a Linker script source string into a stream of tokens
 
 use std::{iter::Peekable, str::Chars};
+use lex_tokenizer::Lex;
 
 use crate::script::token::Token;
 
@@ -11,6 +12,20 @@ pub(crate) struct Lexer<'src> {
 }
 
 // ----------- Lexer Impl ----------------
+impl<'src> Lex<'src> for Lexer<'src> {
+    fn peek_char(&mut self) -> Option<char> {
+        self.iter.peek().copied()
+    }
+
+    fn peek_char_at(&mut self, offset: usize) -> Option<char> {
+        self.source.chars().nth(self.position+offset)
+    }
+
+    fn peek_slice(&self, len: usize) -> Option<&'src str> {
+        self.source.get(self.position..self.position + len)
+    }
+}
+
 impl<'src> Lexer<'src> {
     pub(crate) fn from_source(source: &'src str) -> Self {
         Self {
@@ -21,20 +36,23 @@ impl<'src> Lexer<'src> {
     }
 
     pub(crate) fn next_token(&mut self) -> Option<Token<'src>> {
-        let Some((tok, len)) = Token::scan_token(self) else {
+        // consume whitespaces
+        while let Some(c) = self.peek_char()
+            && c.is_whitespace()
+        {
+            self.next_char();
+        }
+
+        let Some(tok) = Token::scan_token(self) else {
             return None;
         };
-        self.position += len;
-        self.iter.nth(len);
+        self.advance(tok.slice.len());
         Some(tok)
     }
 
-    pub(crate) fn peek_char(&mut self) -> Option<char> {
-        self.iter.peek().copied()
-    }
-
-    pub(crate) fn peek_slice(&self, len: usize) -> Option<&'src str> {
-        self.source.get(self.position..self.position + len)
+    pub(crate) fn advance(&mut self, len: usize) {
+        self.position = (self.position + len + 1).clamp(0, self.source.len());
+        self.iter.nth(len);
     }
 
     pub(crate) fn next_char(&mut self) -> Option<char> {
@@ -52,12 +70,29 @@ impl<'src> Lexer<'src> {
 #[cfg(test)]
 mod tests {
 
+    use crate::script::token::TokenType::{self, OutputFormat};
+
     use super::*;
 
     #[test]
     pub fn test_lexer() {
-        let src = "OUTPUT_FORMAT SECTION";
+        let src = " OUTPUT_FORMAT SECTION { }";
         let mut lexer = Lexer::from_source(src);
-        assert_eq!(lexer.next_token(), Some(Token::OutputFormat));
+
+        let token = lexer.next_token().unwrap();
+        assert_eq!(token.token_type, TokenType::OutputFormat);
+        assert_eq!(token.slice, "OUTPUT_FORMAT");
+
+        let token = lexer.next_token().unwrap();
+        assert_eq!(token.token_type, TokenType::Section);
+        assert_eq!(token.slice, "SECTION");
+
+        let token = lexer.next_token().unwrap();
+        assert_eq!(token.token_type, TokenType::LeftBrace);
+        assert_eq!(token.slice, "{");
+
+        let token = lexer.next_token().unwrap();
+        assert_eq!(token.token_type, TokenType::RightBrace);
+        assert_eq!(token.slice, "}");
     }
 }
