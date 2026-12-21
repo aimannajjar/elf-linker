@@ -8,8 +8,8 @@ pub enum TokenType {
     #[token(keyword = "OUTPUT_FORMAT")]
     OutputFormat,
 
-    #[token(keyword = "OUTPUT_ARCHIVE")]
-    OutputArchive,
+    #[token(keyword = "OUTPUT_ARCH")]
+    OutputArch,
 
     #[token(keyword = "ENTRY")]
     Entry,
@@ -19,6 +19,15 @@ pub enum TokenType {
 
     #[token(keyword = "PROVIDE")]
     Provide,
+
+
+    /* Functions that return values */
+    #[token(keyword = "ALIGN")]
+    Align,
+
+    #[token(keyword = "SEGMENT_START")]
+    SegmentStart,
+
 
     /* Delimiters */
     #[token(delimiter = '{')]

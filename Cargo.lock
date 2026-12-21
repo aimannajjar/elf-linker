@@ -180,8 +180,6 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "luxor"
 version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b077173f37cca7b7b3555ffd304ad0bc7842c7029ff177cf7955987cd2776408"
 dependencies = [
  "luxor-macros",
 ]
@@ -189,8 +187,6 @@ dependencies = [
 [[package]]
 name = "luxor-macros"
 version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17da841494ca71ebd015277b8d4aff7ed61a76c1cce40f63d17a525e4e324105"
 dependencies = [
  "proc-macro2",
  "quote",

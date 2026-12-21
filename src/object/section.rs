@@ -114,7 +114,6 @@ impl Section {
     pub(crate) fn set_address_aligned(&self, start: u64, alignment: u64) -> u64 {
         let mut inner = self.inner.borrow_mut();
         let aligned = (start + (alignment - 1)) & !(alignment - 1);
-        log::debug!("an aligned address for start {} is {}", aligned, aligned);
         inner.start = aligned;
         aligned
     }

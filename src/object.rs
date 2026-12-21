@@ -300,14 +300,14 @@ impl LoadableObject {
             let mut inner_acc = acc;
             for sec in section.inner_sections.iter_mut() {
                 sec.set_address(inner_acc);
-                log::debug!(
+                log::trace!(
                     "setting inner section addr {} to {}",
                     sec.name(),
                     sec.address()
                 );
                 inner_acc += sec.size();
             }
-            log::debug!("acc now {}", acc);
+            log::trace!("counter now {}", acc);
             acc += section.size();
         }
 
