@@ -2,6 +2,10 @@
 name = "simple-lexer"
 version = "0.1.0"
 edition = "2024"
+description = "Simple lexer generator to parse syntax into tokens; implemented as easy-to-use enum derive style"
+readme = "README.md"
+repository = "https://github.com/aimannajjar/simple-lexer"
+license = "Apache-2.0"
 
-[dependencies]
+[dev-dependencies]
 simple-lexer-macros = { workspace = true }

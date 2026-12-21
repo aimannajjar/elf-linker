@@ -1,8 +1,3 @@
-/* Script for -z combreloc -z separate-code -z relro -z now */
-/* Copyright (C) 2014-2026 Free Software Foundation, Inc.
-   Copying and distribution of this script, with or without modification,
-   are permitted in any medium without royalty provided the copyright
-   notice and this notice are preserved.  */
 OUTPUT_FORMAT("elf64-x86-64", "elf64-x86-64", "elf64-x86-64")
 OUTPUT_ARCH(i386:x86-64)
 ENTRY(_start)
@@ -10,9 +5,6 @@ SECTIONS
 {
   PROVIDE (__executable_start = SEGMENT_START("text-segment", 0x400000));
   . = SEGMENT_START("text-segment", 0x400000) + SIZEOF_HEADERS;
-  /* Place the build-id as close to the ELF headers as possible.  This
-     maximises the chance the build-id will be present in core files,
-     which GDB can then use to locate the associated debuginfo file.  */
   .note.gnu.build-id  : { *(.note.gnu.build-id) }
   .interp         : { *(.interp) }
   .hash           : { *(.hash) }

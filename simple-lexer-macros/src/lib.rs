@@ -119,7 +119,25 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
 
         use ::simple_lexer::{Lex, Lexer, Tokenizer};
 
-        impl<'a> Tokenizer<'a, #enum_name> for Lexer<'a> {
+        impl<'a> Tokenizer<'a, #enum_name> for Lexer<'a, #enum_name> {
+
+            fn next_token(&mut self) -> Result<TokenMatch<'a, #enum_name>, ::simple_lexer::Error> {
+                // consume whitespaces
+                while let Some(c) = self.peek_char()
+                    && c.is_whitespace()
+                {
+                    self.next_char();
+                }
+
+                if self.peek_char().is_none() {
+                    return Err(::simple_lexer::Error::EOF);
+                }
+
+                let tok = self.scan_token()?;
+                self.advance(tok.slice.len());
+                Ok(tok)
+            }
+
 
             fn is_delimiter(c: char) -> bool {
                 if c.is_whitespace() {
@@ -257,6 +275,7 @@ fn expand_derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                 if token_match.is_some() {
                     return Ok(token_match.unwrap())
                 }
+
 
                 // Must be an identiifer
                 if let Some(id_def) = id_def && 
