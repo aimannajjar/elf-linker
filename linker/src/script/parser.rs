@@ -18,14 +18,13 @@ impl Parser {
     }
 
     pub(crate) fn parse(self) -> Result<Script, ScriptError> {
-        // let mut lexer = Lexer::from_source(&self.source);
-        todo!()
+        let mut lexer = Lexer::from_source(&self.source);
 
-        // let token = lexer.next_token()?;
-        // println!("token: {:?}", token);
-        //
-        // Ok(Script {
-        //     output_sections: Vec::new(),
-        // })
+        let token = lexer.next_token()?;
+        println!("token: {:?}", token);
+
+        Ok(Script {
+            output_sections: Vec::new(),
+        })
     }
 }
