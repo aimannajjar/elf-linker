@@ -1,8 +1,21 @@
-[workspace]
-members = ["linker", "simple-lexer", "simple-lexer-macros"]
-resolver = "2"
+[package]
+name = "linker"
+version = "0.1.0"
+edition = "2024"
 
-[workspace.dependencies]
-simple-lexer = { version = "0.1.0", path = "./simple-lexer" }
-simple-lexer-macros = { version = "0.1.0", path = "./simple-lexer-macros" }
+[dependencies]
+anyhow = "1.0.105"
+env_logger = { version = "0.11.13", optional = true } 
+indexmap = "2.15.0"
+log = "0.4.35"
+thiserror = "2.0.21"
+luxor = { version = "0.1.2" }
 
+[features]
+cli = ["dep:env_logger"]
+default = ["cli"]
+
+
+[[bin]]
+name = "linker"
+required-features = ["cli"]

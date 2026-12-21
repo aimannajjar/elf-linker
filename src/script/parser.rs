@@ -1,11 +1,11 @@
-use simple_lexer::{Lex, Lexer, Tokenizer};
+use luxor::{Lex, Lexer, Tokenizer};
 
 use crate::script::Script;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ScriptError {
     #[error("error parsing script")]
-    LexerError(#[from] simple_lexer::Error),
+    LexerError(#[from] luxor::Error),
 }
 
 pub(crate) struct Parser {

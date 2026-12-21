@@ -167,8 +167,7 @@ dependencies = [
  "env_logger",
  "indexmap",
  "log",
- "simple-lexer",
- "simple-lexer-macros",
+ "luxor",
  "thiserror",
 ]
 
@@ -177,6 +176,26 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "luxor"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b077173f37cca7b7b3555ffd304ad0bc7842c7029ff177cf7955987cd2776408"
+dependencies = [
+ "luxor-macros",
+]
+
+[[package]]
+name = "luxor-macros"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17da841494ca71ebd015277b8d4aff7ed61a76c1cce40f63d17a525e4e324105"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+]
 
 [[package]]
 name = "memchr"
@@ -266,22 +285,6 @@ name = "serde_derive"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn",
-]
-
-[[package]]
-name = "simple-lexer"
-version = "0.1.0"
-dependencies = [
- "simple-lexer-macros",
-]
-
-[[package]]
-name = "simple-lexer-macros"
-version = "0.1.0"
 dependencies = [
  "proc-macro2",
  "quote",
