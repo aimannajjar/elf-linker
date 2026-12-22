@@ -1,7 +1,7 @@
 use luxor::{Lexer, Luxor};
 
 /// TokenType defines the actual list of tokens we are looking for during a scan
-#[derive(Debug, Luxor, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, Luxor, PartialEq, Eq, Clone, Copy, Hash)]
 #[allow(dead_code)]
 pub enum TokenType {
     /* Keywords */
@@ -14,12 +14,11 @@ pub enum TokenType {
     #[token(keyword = "ENTRY")]
     Entry,
 
-    #[token(keyword = "SECTION")]
-    Section,
+    #[token(keyword = "SECTIONS")]
+    Sections,
 
     #[token(keyword = "PROVIDE")]
     Provide,
-
 
     /* Functions that return values */
     #[token(keyword = "ALIGN")]

@@ -1,13 +1,19 @@
-use luxor::{Lex, Lexer, Tokenizer};
+use std::{collections::HashMap, sync::OnceLock};
+
+use anyhow::Result;
+use luxor::{Lex, Lexer, TokenMatch, Tokenizer};
 
 use crate::script::{Script, error::ScriptError, token::TokenType};
 
+type FuncParser<'a> = for<'b> fn(&'b mut Parser<'a>) -> Result<Location, ScriptError>;
+
 struct Parser<'a> {
     lexer: Lexer<'a, TokenType>,
+    func_vtable: OnceLock<HashMap<TokenType, FuncParser<'a>>>,
     script: Script,
 }
 
-
+#[derive(Debug)]
 struct Location(u64);
 
 macro_rules! expect_token {
@@ -17,13 +23,12 @@ macro_rules! expect_token {
             .next_token()
             .map_err(|e| ScriptError::from_lexer(e, &$self.lexer))?;
         match token.token_type {
-            $type => Ok(()),
+            $type => Ok(token),
             _ => Err(ScriptError::new(
                 &format!("expected {}", $msg),
                 &$self.lexer,
             )),
-        }?;
-        token
+        }?
     }};
 }
 
@@ -34,11 +39,7 @@ macro_rules! expect_identifier {
 }
 
 pub(crate) fn parse_source(source: String) -> Result<(), ScriptError> {
-    let mut parser = Parser {
-        lexer: Lexer::from_source(&source),
-        script: Script::empty(),
-    };
-
+    let mut parser = Parser::from_source(&source);
     loop {
         let token = parser.next_token();
         if let Err(e) = token {
@@ -51,6 +52,7 @@ pub(crate) fn parse_source(source: String) -> Result<(), ScriptError> {
         match token.unwrap().token_type {
             TokenType::OutputFormat => parser.parse_output_format()?,
             TokenType::OutputArch => parser.parse_output_arch()?,
+            TokenType::Sections => parser.parse_sections()?,
             TokenType::Entry => parser.parse_entry()?,
             _ => break,
         };
@@ -60,6 +62,16 @@ pub(crate) fn parse_source(source: String) -> Result<(), ScriptError> {
 }
 
 impl<'a> Parser<'a> {
+    fn from_source(source: &'a str) -> Self {
+        let mut parser = Parser {
+            lexer: Lexer::from_source(&source),
+            script: Script::empty(),
+            func_vtable: OnceLock::new(),
+        };
+        parser.initialize_vtable();
+
+        parser
+    }
     fn next_token(&mut self) -> Result<luxor::TokenMatch<'a, TokenType>, luxor::Error> {
         self.lexer.next_token()
     }
@@ -81,22 +93,100 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    fn parse_align(&mut self) -> Result<Location, ScriptError> {
+        todo!()
+    }
+
+    fn initialize_vtable(&mut self) {
+        self.func_vtable.get_or_init(|| {
+            let mut map: HashMap<TokenType, FuncParser<'a>> = HashMap::new();
+            map.insert(TokenType::Align, Parser::parse_align);
+
+            map
+        });
+    }
+
+    fn parse_sections(&mut self) -> Result<(), ScriptError> {
+        // { .. list of statements .. }
+        expect_token!(self, TokenType::LeftBrace, '{');
+        loop {
+            let token = self
+                .next_token()
+                .map_err(|e| ScriptError::from_lexer(e, &self.lexer))?;
+
+            if token.token_type == TokenType::RightBrace {
+                // end of list
+                break;
+            }
+
+            self.parse_statement(token)?;
+        }
+
+        expect_token!(self, TokenType::RightBrace, '}');
+
+        Ok(())
+    }
+
+    fn parse_statement(&mut self, token: TokenMatch<TokenType>) -> Result<(), ScriptError> {
+        match token.token_type {
+            TokenType::Provide => self.parse_provide()?,
+            _ => return Err(ScriptError::new("valid statement", &self.lexer)),
+        };
+        Ok(())
+    }
+
     fn parse_expression(&mut self) -> Result<Location, ScriptError> {
+        // Valid expressions are function or a numerical value
 
+        let token = self
+            .lexer
+            .next_token()
+            .map_err(|e| ScriptError::from_lexer(e, &self.lexer))?;
 
-        Ok(Location(0x40))
+        let loc = match token.token_type {
+            TokenType::Decimal => Some(
+                token
+                    .slice
+                    .parse::<u64>()
+                    .map_err(|_| ScriptError::new("valid numerical value", &self.lexer))?,
+            ),
+            TokenType::Hex => Some(
+                u64::from_str_radix(token.slice, 16)
+                    .map_err(|_| ScriptError::new("valid numerical value", &self.lexer))?,
+            ),
+            _ => None, // scan_optional_token filters out other cases
+        };
+
+        if let Some(loc) = loc {
+            return Ok(Location(loc));
+        }
+
+        // Not a number, try to look for a valid function
+        let vtable = self
+            .func_vtable
+            .get()
+            .expect("BUG: vtable has not been initialized");
+
+        if let Some(parser) = vtable.get(&token.token_type) {
+            return parser(self);
+        }
+
+        Err(ScriptError::new("invalid location expression", &self.lexer))
     }
 
     fn parse_assignment(&mut self) -> Result<(), ScriptError> {
+        // `symbol = value`  where value can be any location expressoin
         let name = expect_identifier!(self).slice;
         expect_token!(self, TokenType::Equals, '=');
         let value = self.parse_expression()?;
+
+        log::debug!("Parsed location assignment: {} = {:?}", name, value);
 
         Ok(())
     }
 
     fn parse_provide(&mut self) -> Result<(), ScriptError> {
-        // OUTPUT_ARCH(...) where .. can be a string, an identifier or identifier:identifier
+        // `PROVIDE ( assignment_statement ) `
         expect_token!(self, TokenType::LeftParen, '(');
         self.parse_assignment()?;
 
@@ -104,7 +194,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_output_arch(&mut self) -> Result<(), ScriptError> {
-        // OUTPUT_ARCH(...) where .. can be a string, an identifier or identifier:identifier
+        // `OUTPUT_ARCH(...)` where .. can be a string, an identifier or identifier:identifier
         expect_token!(self, TokenType::LeftParen, '(');
         let mut output_arch = String::new();
 
