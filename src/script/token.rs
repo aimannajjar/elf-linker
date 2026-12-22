@@ -4,6 +4,9 @@ use luxor::{Lexer, Luxor};
 #[derive(Debug, Luxor, PartialEq, Eq, Clone, Copy, Hash)]
 #[allow(dead_code)]
 pub enum TokenType {
+    /* Placeholder used before first advance */
+    ScriptStart,
+
     /* Keywords */
     #[token(keyword = "OUTPUT_FORMAT")]
     OutputFormat,

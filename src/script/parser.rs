@@ -10,6 +10,7 @@ type FuncParser<'a> = for<'b> fn(&'b mut Parser<'a>) -> Result<Location, ScriptE
 struct Parser<'a> {
     lexer: Lexer<'a, TokenType>,
     func_vtable: OnceLock<HashMap<TokenType, FuncParser<'a>>>,
+    current_token: Option<Result<TokenMatch<'a, TokenType>, luxor::Error>>,
     script: Script,
 }
 
@@ -73,14 +74,42 @@ impl<'a> Parser<'a> {
         let mut parser = Parser {
             lexer: Lexer::from_source(&source),
             script: Script::empty(),
+            current_token: None,
             func_vtable: OnceLock::new(),
         };
         parser.initialize_vtable();
-
         parser
     }
+
+    fn initialize_vtable(&mut self) {
+        self.func_vtable.get_or_init(|| {
+            let mut map: HashMap<TokenType, FuncParser<'a>> = HashMap::new();
+            map.insert(TokenType::Align, Parser::parse_align);
+            map.insert(TokenType::SegmentStart, Parser::parse_segment_start);
+
+            map
+        });
+    }
+
+    // This discards current token, most likely you want next_token
+    fn advance(&mut self) -> &Result<luxor::TokenMatch<'a, TokenType>, luxor::Error> {
+        self.current_token.replace(self.lexer.next_token());
+        self.current_token.as_ref().unwrap()
+    }
+
     fn next_token(&mut self) -> Result<luxor::TokenMatch<'a, TokenType>, luxor::Error> {
-        self.lexer.next_token()
+        if self.current_token.is_none() {
+            self.advance();
+        }
+        let current_token = self.current_token.replace(self.lexer.next_token());
+        current_token.unwrap()
+    }
+
+    fn peek_token(&mut self) -> &Result<luxor::TokenMatch<'a, TokenType>, luxor::Error> {
+        if self.current_token.is_none() {
+            return self.advance();
+        }
+        return self.current_token.as_ref().unwrap();
     }
 
     fn parse_entry(&mut self) -> Result<(), ScriptError> {
@@ -149,16 +178,6 @@ impl<'a> Parser<'a> {
         todo!()
     }
 
-    fn initialize_vtable(&mut self) {
-        self.func_vtable.get_or_init(|| {
-            let mut map: HashMap<TokenType, FuncParser<'a>> = HashMap::new();
-            map.insert(TokenType::Align, Parser::parse_align);
-            map.insert(TokenType::SegmentStart, Parser::parse_segment_start);
-
-            map
-        });
-    }
-
     fn parse_sections(&mut self) -> Result<(), ScriptError> {
         // { .. list of statements .. }
         expect_token!(self, TokenType::LeftBrace, '{');
@@ -180,6 +199,17 @@ impl<'a> Parser<'a> {
     fn parse_statement(&mut self, token: TokenMatch<TokenType>) -> Result<(), ScriptError> {
         match token.token_type {
             TokenType::Provide => self.parse_provide()?,
+            TokenType::Identifier => {
+                // This could be a start of an assignment or output section
+                let next_token = next_token!(self);
+                match next_token.token_type {
+                    TokenType::Equals => {
+                        let value = self.parse_expression()?;
+                        log::debug!("Parsed an assignment: {} = {:?}", token.slice, value);
+                    }
+                    _ => todo!(),
+                }
+            }
             _ => return Err(ScriptError::new("invalid statement", &self.lexer)),
         };
         Ok(())
