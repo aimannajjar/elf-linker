@@ -92,9 +92,9 @@ impl<'a> Parser<'a> {
     }
 
     // This discards current token, most likely you want next_token
-    fn advance(&mut self) -> &Result<luxor::TokenMatch<'a, TokenType>, luxor::Error> {
+    fn advance(&mut self) -> Result<luxor::TokenMatch<'a, TokenType>, luxor::Error> {
         self.current_token.replace(self.lexer.next_token());
-        self.current_token.as_ref().unwrap()
+        *self.current_token.as_ref().unwrap()
     }
 
     fn next_token(&mut self) -> Result<luxor::TokenMatch<'a, TokenType>, luxor::Error> {
@@ -107,7 +107,7 @@ impl<'a> Parser<'a> {
 
     fn peek_token(&mut self) -> &Result<luxor::TokenMatch<'a, TokenType>, luxor::Error> {
         if self.current_token.is_none() {
-            return self.advance();
+            self.advance();
         }
         return self.current_token.as_ref().unwrap();
     }
@@ -233,13 +233,35 @@ impl<'a> Parser<'a> {
         })
     }
 
+    fn recurse_expressions(&mut self, curr: Location) -> Result<Location, ScriptError> {
+        // check for operators
+        if let Ok(peek_token) = self.peek_token()
+            && peek_token.token_type == TokenType::Plus
+        {
+            self.advance()
+                .map_err(|e| ScriptError::from_lexer(e, &self.lexer))?;
+            let loc = self.parse_expression()?;
+            return Ok(Location(loc.0 + curr.0));
+        }
+        Ok(curr)
+    }
+
     fn parse_expression(&mut self) -> Result<Location, ScriptError> {
-        // Valid expressions are function or a numerical value
+        // Valid expressions are function, contants or numerical literals
+
+        // TODO: handle constant evlauation
+        const SIZEOF_HEADERS: u64 = 0;
 
         let token = next_token!(self);
         let loc = self.try_parse_numerical_token(&token)?;
         if let Some(loc) = loc {
-            return Ok(Location(loc));
+            return Ok(self.recurse_expressions(Location(loc))?);
+        }
+
+        if token.token_type == TokenType::SizeOfHeaders {
+            // this is a constant
+            // TODO handle actual evaluation
+            return Ok(self.recurse_expressions(Location(SIZEOF_HEADERS))?);
         }
 
         // Not a number, try to look for a valid function
@@ -249,7 +271,8 @@ impl<'a> Parser<'a> {
             .expect("BUG: vtable has not been initialized");
 
         if let Some(parser) = vtable.get(&token.token_type) {
-            return parser(self);
+            let loc = parser(self)?;
+            return self.recurse_expressions(loc);
         }
 
         Err(ScriptError::new("invalid location expression", &self.lexer))

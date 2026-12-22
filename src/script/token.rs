@@ -4,9 +4,6 @@ use luxor::{Lexer, Luxor};
 #[derive(Debug, Luxor, PartialEq, Eq, Clone, Copy, Hash)]
 #[allow(dead_code)]
 pub enum TokenType {
-    /* Placeholder used before first advance */
-    ScriptStart,
-
     /* Keywords */
     #[token(keyword = "OUTPUT_FORMAT")]
     OutputFormat,
@@ -30,6 +27,9 @@ pub enum TokenType {
     #[token(keyword = "SEGMENT_START")]
     SegmentStart,
 
+    /* Constants */
+    #[token(keyword = "SIZEOF_HEADERS")]
+    SizeOfHeaders,
 
     /* Delimiters */
     #[token(delimiter = '{')]
@@ -55,6 +55,9 @@ pub enum TokenType {
 
     #[token(delimiter = ',')]
     Comma,
+
+    #[token(delimiter = '+')]
+    Plus,
 
     /* Literals */
     #[token(string)]
