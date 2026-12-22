@@ -7,6 +7,9 @@ struct Parser<'a> {
     script: Script,
 }
 
+
+struct Location(u64);
+
 macro_rules! expect_token {
     ($self:expr, $type:pat, $msg:expr) => {{
         let token = $self
@@ -78,9 +81,16 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    fn parse_expression(&mut self) -> Result<Location, ScriptError> {
+
+
+        Ok(Location(0x40))
+    }
+
     fn parse_assignment(&mut self) -> Result<(), ScriptError> {
         let name = expect_identifier!(self).slice;
         expect_token!(self, TokenType::Equals, '=');
+        let value = self.parse_expression()?;
 
         Ok(())
     }
