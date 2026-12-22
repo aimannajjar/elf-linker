@@ -1,5 +1,5 @@
 [package]
-name = "linker"
+name = "elf-linker"
 version = "0.1.0"
 edition = "2024"
 
@@ -17,5 +17,5 @@ default = ["cli"]
 
 
 [[bin]]
-name = "linker"
+name = "elf-linker"
 required-features = ["cli"]

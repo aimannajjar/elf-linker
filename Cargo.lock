@@ -74,6 +74,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
+name = "elf-linker"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "env_logger",
+ "indexmap",
+ "log",
+ "luxor",
+ "thiserror",
+]
+
+[[package]]
 name = "env_filter"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -157,18 +169,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
-]
-
-[[package]]
-name = "linker"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "env_logger",
- "indexmap",
- "log",
- "luxor",
- "thiserror",
 ]
 
 [[package]]

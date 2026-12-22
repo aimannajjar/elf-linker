@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use linker::Linker;
+use elf_linker::Linker;
 
 // TODO: remove allow(dead_code) across project and check for dead code
 // TODO: normalize uses of usize vs u64 across project
