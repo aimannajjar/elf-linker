@@ -130,7 +130,7 @@ impl<'a> Parser<'a> {
     fn parse_statement(&mut self, token: TokenMatch<TokenType>) -> Result<(), ScriptError> {
         match token.token_type {
             TokenType::Provide => self.parse_provide()?,
-            _ => return Err(ScriptError::new("valid statement", &self.lexer)),
+            _ => return Err(ScriptError::new("invalid statement", &self.lexer)),
         };
         Ok(())
     }
@@ -148,11 +148,11 @@ impl<'a> Parser<'a> {
                 token
                     .slice
                     .parse::<u64>()
-                    .map_err(|_| ScriptError::new("valid numerical value", &self.lexer))?,
+                    .map_err(|_| ScriptError::new("invalid numerical value", &self.lexer))?,
             ),
             TokenType::Hex => Some(
                 u64::from_str_radix(token.slice, 16)
-                    .map_err(|_| ScriptError::new("valid numerical value", &self.lexer))?,
+                    .map_err(|_| ScriptError::new("invalid numerical value", &self.lexer))?,
             ),
             _ => None, // scan_optional_token filters out other cases
         };
