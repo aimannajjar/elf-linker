@@ -2,6 +2,7 @@ use std::{
     cell::RefCell,
     fmt::Display,
     ops::{BitAnd, BitOr, BitOrAssign},
+    rc::Rc,
     str::FromStr,
 };
 
@@ -42,6 +43,15 @@ pub enum SectionType {
     Relocation,
     RelocationWithAddend,
     Other(u32),
+}
+
+/// This represents a collection of sections that have been combined into one large section
+/// It has its own distinct Section metadata but also has references to sections it was composed of
+#[allow(dead_code)]
+#[derive(Debug)]
+pub(crate) struct MergedSection {
+    section: Section,
+    pub(crate) inner_sections: Vec<Rc<Section>>,
 }
 
 impl SectionBuilder {
@@ -89,6 +99,7 @@ impl SectionBuilder {
     }
 }
 
+#[allow(dead_code)]
 impl Section {
     pub(crate) fn empty(name: &str, section_type: SectionType) -> SectionBuilder {
         SectionBuilder {
@@ -248,5 +259,62 @@ impl FromStr for SectionFlags {
             }
         }
         Ok(flags)
+    }
+}
+
+// ---------------- MergedSection Impl ------------------
+#[derive(Debug, thiserror::Error)]
+pub enum MergeError {
+    #[error("error merging '{}': found two different types: '{:?}' and '{:?}'", .0, .1, .2)]
+    SectionTypeMismatch(String, SectionType, SectionType),
+}
+
+impl MergedSection {
+    /// Creates one combined section composed of inner sections
+    /// It sets the size to the total size of all sections
+    /// and bitwise ORs their flags
+    pub fn from_sections(
+        name: String,
+        start: u64,
+        sections: Vec<Rc<Section>>,
+    ) -> Result<MergedSection, MergeError> {
+        let mut section_type = None;
+        let mut total_size = 0;
+        let mut flags = SectionFlags::empty();
+        for section in &sections {
+            total_size += section.size();
+            flags |= section.flags();
+            if let Some(prev_type) = section_type
+                && prev_type != section.section_type()
+            {
+                return Err(MergeError::SectionTypeMismatch(
+                    section.name(),
+                    prev_type,
+                    section.section_type(),
+                ));
+            } else {
+                section_type = Some(section.section_type());
+            }
+        }
+
+        Ok(MergedSection {
+            section: Section::empty(&name, SectionType::Program)
+                .start(start)
+                .size(total_size)
+                .flags(SectionFlags::empty())
+                .section_type(section_type.unwrap_or(SectionType::Uninitialized))
+                .build(),
+            inner_sections: sections,
+        })
+    }
+
+    pub(crate) fn size(&self) -> u64 {
+        self.section.size()
+    }
+}
+
+impl Display for MergedSection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.section)
     }
 }

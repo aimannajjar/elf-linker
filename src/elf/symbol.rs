@@ -51,6 +51,7 @@ struct ElfSymbolEntry {
     st_size: [u8; 8],  /* Size of object (e.g., common) */
 }
 
+#[allow(dead_code)]
 impl ElfSymbol {
     /* Binding Attribures */
     pub(crate) const STB_LOCAL: u8 = 0; /* Not visible outside the object file */

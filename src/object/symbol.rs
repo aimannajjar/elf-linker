@@ -14,6 +14,7 @@ pub(crate) struct Symbol {
 }
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub(crate) struct SymbolCell {
     pub name: String,
     pub value: u64,
@@ -92,6 +93,7 @@ pub(crate) enum SymbolError {
     UnresolvedSection,
 }
 
+#[allow(dead_code)]
 impl Symbol {
     // TODO offer different builder mechaism that hides SymbolCell
     pub(crate) fn from_cell(cell: SymbolCell) -> Self {

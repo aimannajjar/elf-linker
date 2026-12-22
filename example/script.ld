@@ -7,38 +7,37 @@ SECTIONS
   . = SEGMENT_START("text-segment", 0x400000) + SIZEOF_HEADERS;
   .text           :
   {
-    *(.text.unlikely .text.*_unlikely .text.unlikely.*)
-    *(.text.exit .text.exit.*)
-    *(.text.startup .text.startup.*)
-    *(.text.hot .text.hot.*)
-    *(.text .stub .text.* .gnu.linkonce.t.*)
+    *(.text.unlikely)
+    *(.text.exit)
+    *(.text.startup)
+    *(.text.hot )
+    *(.text)
+    *(.stub)
     *(.gnu.warning)
   }
   PROVIDE (__etext = .);
   PROVIDE (_etext = .);
   PROVIDE (etext = .);
-  . = ALIGN(CONSTANT (MAXPAGESIZE));
-  . = SEGMENT_START("rodata-segment", ALIGN(CONSTANT (MAXPAGESIZE)) + (. & (CONSTANT (MAXPAGESIZE) - 1)));
-  .rodata         : { *(.rodata .rodata.* .gnu.linkonce.r.*) }
-  . = DATA_SEGMENT_ALIGN (CONSTANT (MAXPAGESIZE), CONSTANT (COMMONPAGESIZE));
+  . = ALIGN(0x1000);
+  . = SEGMENT_START("rodata-segment", .);
+  .rodata         : { *(.rodata) }
+  . = ALIGN(0x1000);
+  . = SEGMENT_START("data-segment", .);
   .data           :
   {
-    *(.data .data.* .gnu.linkonce.d.*)
+    *(.data)
   }
   _edata = .;
   PROVIDE (edata = .);
-  . = ALIGN(ALIGNOF(NEXT_SECTION));
-  __bss_start = .;
+  . = ALIGN(0x1000);
   .bss            :
   {
     *(.dynbss)
-    *(.bss .bss.* .gnu.linkonce.b.*)
+    *(.bss)
     *(COMMON)
-      . = ALIGN(. != 0 ? 64 / 8 : 1);
   }
-  . = ALIGN(64 / 8);
+  . = ALIGN(8);
   _end = .;
   PROVIDE (end = .);
-  . = DATA_SEGMENT_END (.);
 }
 

@@ -4,6 +4,10 @@ use luxor::{Lexer, Luxor};
 #[derive(Debug, Luxor, PartialEq, Eq, Clone, Copy, Hash)]
 #[allow(dead_code)]
 pub enum TokenType {
+    /* Markers */
+    #[token(eof)]
+    EOF,
+
     /* Keywords */
     #[token(keyword = "OUTPUT_FORMAT")]
     OutputFormat,
@@ -58,6 +62,9 @@ pub enum TokenType {
 
     #[token(delimiter = '+')]
     Plus,
+
+    #[token(delimiter = '*')]
+    Asterisk,
 
     /* Literals */
     #[token(string)]

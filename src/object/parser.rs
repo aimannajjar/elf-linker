@@ -119,6 +119,7 @@ impl<'a> ElfObjectParser<'a> {
         Ok(section)
     }
 
+    #[allow(dead_code)]
     pub(crate) fn read_relocation(&mut self) -> Result<Relocation, RelocatableObjectError> {
         let mut line = String::new();
         self.reader.read_line(&mut line)?;

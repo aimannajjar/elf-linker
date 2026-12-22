@@ -5,7 +5,6 @@ use anyhow::Result;
 use elf_linker::Linker;
 
 // TODO: remove allow(dead_code) across project and check for dead code
-// TODO: normalize uses of usize vs u64 across project
 
 fn main() -> Result<()> {
     env_logger::init();

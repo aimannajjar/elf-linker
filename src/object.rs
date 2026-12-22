@@ -2,7 +2,6 @@ pub(crate) mod error;
 pub(crate) mod parser;
 mod relocation;
 mod section;
-mod section_table;
 mod symbol;
 
 use std::collections::{HashMap, HashSet};
@@ -15,10 +14,12 @@ use indexmap::IndexMap;
 use crate::library::Library;
 use crate::object::error::{LoadableObjectError, RelocatableObjectError};
 use crate::object::parser::ElfObjectParser;
-use crate::object::section_table::{MergedSectionTable, SectionTable};
-use crate::object::symbol::SymbolType;
+use crate::object::section::MergedSection;
+use crate::object::symbol::{SymbolCell, SymbolType};
+use crate::script::{BuildStep, Expression, InputRule, Location, Script, SectionDefinition};
+use crate::{elf, utils};
 pub(crate) use relocation::Relocation;
-pub(crate) use section::{Section, SectionFlags, SectionType};
+pub(crate) use section::{Section, SectionType};
 pub(crate) use symbol::{Symbol, SymbolDefFlags};
 
 /// RelocatableObjectFile represent partial object file typically parsed from input file
@@ -32,14 +33,24 @@ pub(crate) struct RelocatableObject {
 
 /// LoadableObject represent an object composed of one or more linked relocatable object files
 pub struct LoadableObject {
+    location_counter: u64,
+
     // At a given point you can only have either section table or merge
     // typically during linkage you build up the section table
     // and once that is done, you merged them into merged section table
-    pub(crate) section_table: Option<SectionTable>,
-    pub(crate) merged_section_table: Option<MergedSectionTable>,
+    pub(crate) input_sections: Vec<Rc<Section>>,
+    pub(crate) output_sections: Vec<MergedSection>,
+    pub(crate) segments: Vec<Segment>,
 
     pub(crate) symbol_table: IndexMap<String, Rc<Symbol>>,
     pub(crate) undefined_symbols: HashSet<String>,
+}
+
+#[allow(dead_code)]
+pub(crate) struct Segment {
+    pub(crate) name: String,
+    pub(crate) start: u64,
+    pub(crate) sections: Vec<String>,
 }
 
 // -------------- RelocatableObjectFile Impl -------------------
@@ -113,44 +124,11 @@ impl RelocatableObject {
             symbols.push(Rc::new(symbol));
             i += 1;
         }
-        // .map(|i| parser.read_symbol(&symtab_section, &strtab_section, i))
-        // .collect::<Result<Vec<_>, _>>()?
-        // .into_iter()
-        // .map(|s| {
-        //     if !s.is_undefined() && !s.is_common() {
-        //         let section = sections
-        //             .get(s.section_no())
-        //             .ok_or(RelocatableObjectError::InvalidSectionNumber)?
-        //             .clone();
-        //         let section_size = section.size();
-        //
-        //         let min_size = s.size() + s.value();
-        //         if min_size > section_size {
-        //             return Err(RelocatableObjectError::SectionSizeInsufficient(
-        //                 s.section_no(),
-        //             ));
-        //         }
-        //
-        //         s.set_section(section);
-        //     }
-        //
-        //     Ok(Rc::new(s))
-        // })
-        // .collect::<Result<Vec<Rc<_>>, RelocatableObjectError>>()?;
-        //
-        // let relocations = (0..header.n_relocations)
-        //     .map(|_| parser.read_relocation())
-        //     .collect::<Result<Vec<_>, _>>()?
-        //     .into_iter()
-        //     .map(|s| Rc::new(s))
-        //     .collect();
 
         Ok(RelocatableObject {
             sections,
             symbols,
             relocations: Vec::new(),
-            // symbols,
-            // relocations,
         })
     }
 }
@@ -174,6 +152,7 @@ impl Display for RelocatableObject {
 }
 
 // -------------- LoadableObject Impl -------------------
+#[allow(dead_code)]
 impl LoadableObject {
     const SKIP_SECTIONS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
         let mut set = HashSet::new();
@@ -181,40 +160,24 @@ impl LoadableObject {
         set
     });
 
+    const HEADER_SIZE: u64 = size_of::<elf::header::ElfHeader>() as u64 + 54;
+
     pub(crate) fn empty() -> Self {
         LoadableObject {
-            section_table: Some(SectionTable::empty()),
-            merged_section_table: None,
+            input_sections: Vec::new(),
+            output_sections: Vec::new(),
+            segments: Vec::new(),
             symbol_table: IndexMap::new(),
             undefined_symbols: HashSet::new(),
+            location_counter: 0,
         }
     }
 
-    // This function must be called after all sections have already been added
-    // via [LoadableObject::add_section] method. This will set `section_table`
-    // field to None, and set `merged_section_table` to flattened merged table
-    // of all section with same name
-    pub(crate) fn merge_sections(&mut self) -> Result<(), LoadableObjectError> {
-        let section_table = self
-            .section_table
-            .take()
-            .ok_or(LoadableObjectError::AlreadyMerged)?;
-
-        self.merged_section_table.replace(section_table.merge()?);
-        Ok(())
-    }
-
-    pub(crate) fn add_section(
+    pub(crate) fn add_input_section(
         &mut self,
         input_section: Rc<Section>,
     ) -> Result<(), LoadableObjectError> {
-        let section_table = self
-            .section_table
-            .as_mut()
-            .ok_or(LoadableObjectError::AddAfterMerge)?;
-
-        section_table.insert(input_section);
-
+        self.input_sections.push(input_section);
         Ok(())
     }
 
@@ -222,14 +185,9 @@ impl LoadableObject {
         &mut self,
         input_object: &RelocatableObject,
     ) -> Result<(), LoadableObjectError> {
-        let section_table = self
-            .section_table
-            .as_mut()
-            .ok_or(LoadableObjectError::AddAfterMerge)?;
-
         for section in input_object.sections.iter() {
             if !Self::SKIP_SECTIONS.contains(section.name().as_str()) {
-                section_table.insert(section.clone())
+                self.input_sections.push(section.clone())
             }
         }
 
@@ -282,33 +240,6 @@ impl LoadableObject {
 
         for offset in object_offsets.into_iter() {
             self.add_input_object(&*library.get_object_at(offset)?)?;
-        }
-
-        Ok(())
-    }
-
-    /// Scans sections and assign aligned addresses
-    pub(crate) fn allocate_storage(&mut self, alignment: u64) -> Result<(), LoadableObjectError> {
-        let section_table = self
-            .merged_section_table
-            .as_mut()
-            .ok_or(LoadableObjectError::AllocateBeforeMerge)?;
-
-        let mut acc = 0;
-        for (_name, section) in section_table.sections.iter_mut() {
-            acc = section.set_address_aligned(acc, alignment);
-            let mut inner_acc = acc;
-            for sec in section.inner_sections.iter_mut() {
-                sec.set_address(inner_acc);
-                log::trace!(
-                    "setting inner section addr {} to {}",
-                    sec.name(),
-                    sec.address()
-                );
-                inner_acc += sec.size();
-            }
-            log::trace!("counter now {}", acc);
-            acc += section.size();
         }
 
         Ok(())
@@ -448,24 +379,131 @@ impl LoadableObject {
             Ok(second)
         }
     }
+
+    fn resolve_expression(&self, expr: Expression) -> u64 {
+        let mut total = 0;
+        for loc in expr.0 {
+            total += match loc {
+                Location::SizeOfHeaders => Self::HEADER_SIZE, // TODO: calculate final program headers
+                Location::CurrentCounter => self.location_counter,
+                Location::Literal(val) => val,
+                Location::AlignCounter(alignment) => {
+                    utils::align_up(self.location_counter, alignment)
+                }
+            };
+        }
+
+        total
+    }
+
+    fn link_time_symbol(&self, name: String, expr: Expression) -> Symbol {
+        Symbol::from_cell(SymbolCell {
+            name,
+            value: self.resolve_expression(expr),
+            alignment: 0,
+            size: 0,
+            section_index: 0,
+            symbol_type: SymbolType::NoType,
+            section: None,
+            flags: SymbolDefFlags::ABSOLUTE,
+        })
+    }
+
+    fn process_section_definition(
+        &mut self,
+        definition: SectionDefinition,
+    ) -> Result<(), LoadableObjectError> {
+        // Add this section to last segment defined
+        if self.segments.len() == 0 {
+            return Err(LoadableObjectError::NoSegments);
+        }
+        let last_segment = self.segments.len() - 1;
+        self.segments
+            .get_mut(last_segment)
+            .unwrap()
+            .sections
+            .push(definition.name.clone());
+
+        let mut matches = Vec::new();
+        for rule in definition.rules {
+            let InputRule::MergeSections(pattern) = rule;
+            for section in &self.input_sections {
+                // TODO: support wildcards
+                if section.name() == pattern {
+                    matches.push(section.clone());
+                }
+            }
+        }
+        let merged =
+            MergedSection::from_sections(definition.name.clone(), self.location_counter, matches)?;
+
+        self.location_counter += merged.size();
+        self.output_sections.push(merged);
+
+        Ok(())
+    }
+
+    pub(crate) fn build(&mut self, script: Script) -> Result<(), LoadableObjectError> {
+        for step in script.steps {
+            log::debug!("Executing build step: {:?}", step);
+            match step {
+                BuildStep::DefineSymbol(name, expr) => {
+                    let symbol = self.link_time_symbol(name.clone(), expr);
+                    self.symbol_table.insert(name, Rc::new(symbol));
+                }
+                BuildStep::DefineSegment(name, loc) => {
+                    let start = match loc {
+                        Location::CurrentCounter => self.location_counter,
+                        Location::Literal(literal) => literal,
+                        _ => {
+                            return Err(LoadableObjectError::SegmentInvalidLocation);
+                        }
+                    };
+
+                    self.segments.push(Segment {
+                        name,
+                        start,
+                        sections: Vec::new(),
+                    });
+                }
+                BuildStep::DefineSection(definition) => {
+                    self.process_section_definition(definition)?;
+                }
+                BuildStep::UpdateCounter(expr) => {
+                    self.location_counter = self.resolve_expression(expr);
+                }
+            };
+        }
+        Ok(())
+    }
 }
 
 impl std::fmt::Display for LoadableObject {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "[LINKED OBJECT]\n")?;
 
-        if let Some(section_table) = &self.section_table {
-            write!(f, "* Unmerged Sections:\n")?;
-            write!(f, "{}\n", Section::display_header())?;
-            write!(f, "{}", section_table)?;
-        }
-        if let Some(section_table) = &self.merged_section_table {
-            write!(f, "* Merged Sections:\n")?;
-            write!(f, "{}\n", Section::display_header())?;
-            write!(f, "{}", section_table)?;
+        write!(f, "* Input Sections:\n")?;
+        write!(
+            f,
+            "{:<20} {:<8} {:<8} {:<8} {:<8}\n",
+            "NAME", "OFFSET", "START", "SIZE", "TYPE"
+        )?;
+
+        for section in &self.input_sections {
+            write!(f, "{}\n", section)?;
         }
 
-        write!(f, "* Symbol Table:\n")?;
+        write!(f, "\n* Output Sections:\n")?;
+        write!(
+            f,
+            "{:<20} {:<8} {:<8} {:<8} {:<8}\n",
+            "NAME", "OFFSET", "START", "SIZE", "TYPE"
+        )?;
+        for section in &self.output_sections {
+            write!(f, "{}\n", section)?;
+        }
+
+        write!(f, "\n* Symbol Table:\n")?;
         write!(f, "{}\n", Symbol::display_header())?;
         for sym in self.symbol_table.values() {
             write!(f, "{}\n", sym)?;

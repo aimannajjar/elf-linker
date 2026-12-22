@@ -4,11 +4,18 @@ use crate::{
     elf::{
         header::ElfHeaderError, section::ElfSectionError, string_table::ElfStringTableError,
         symbol::ElfSymbolError,
-    }, library::error::LibraryError, object::{
-        SymbolDefFlags, relocation::RelocationTypeError, section::SectionFlagsError, section_table::MergeError, symbol::SymbolError,
-    }, utils::ParseError,
+    },
+    library::error::LibraryError,
+    object::{
+        SymbolDefFlags,
+        relocation::RelocationTypeError,
+        section::{MergeError, SectionFlagsError},
+        symbol::SymbolError,
+    },
+    utils::ParseError,
 };
 
+#[allow(dead_code)]
 #[derive(Debug, thiserror::Error)]
 pub enum RelocatableObjectError {
     #[error("reached end of file unexpectedly")]
@@ -99,6 +106,7 @@ pub enum RelocatableObjectError {
     SymbolSectionReesolveError(String, usize),
 }
 
+#[allow(dead_code)]
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LoadableObjectError {
     #[error("cannot add more objects after merging section table")]
@@ -124,4 +132,10 @@ pub(crate) enum LoadableObjectError {
 
     #[error("BUG: no duplicate resolver found for two symbols with def flags: {:?} and {:?}", .0, .1)]
     ResolverUndefined(SymbolDefFlags, SymbolDefFlags),
+
+    #[error("Sections defined before any SEGMENT_START")]
+    NoSegments,
+
+    #[error("Segments can only have literal addresses or location counter")]
+    SegmentInvalidLocation,
 }

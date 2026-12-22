@@ -30,6 +30,7 @@ pub(crate) enum ElfSectionError {
     IOError(#[from] io::Error),
 }
 
+#[allow(dead_code)]
 impl ElfSectionHeader {
     /* Section Header Types */
     pub(crate) const SHT_NULL: u32 = 0;

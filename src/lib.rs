@@ -11,15 +11,7 @@ use std::{path::PathBuf, rc::Rc};
 use anyhow::{Context, Result};
 
 use crate::library::Library;
-use crate::object::{
-    LoadableObject, RelocatableObject, Section, SectionFlags, SectionType, SymbolDefFlags,
-};
-use crate::script::Script;
-use crate::utils::align_up;
-
-// TODO: make it configurable, currently used for aligning segments only
-// symbols are aligned based on symbol table entries
-const PAGE_SIZE: u64 = 1 << 12;
+use crate::object::{LoadableObject, RelocatableObject};
 
 /// Linker holds linking configuration and implements linking interface
 /// Create empty using [Linker::new()], add input objects via [Linker::add_object()]
@@ -30,7 +22,6 @@ pub struct Linker {
     object_paths: Vec<PathBuf>,
     library_paths: Vec<PathBuf>,
     script_source: String,
-    script: Option<Script>,
 }
 
 // ------------------ Linker Impl ---------------------
@@ -51,7 +42,6 @@ impl Linker {
             object_paths: Vec::new(),
             library_paths: Vec::new(),
             script_source: script,
-            script: None,
         })
     }
 
@@ -69,7 +59,7 @@ impl Linker {
         let mut output_object = LoadableObject::empty();
 
         // Parse linker script
-        let script = script::parser::parse_source(self.script_source)?;
+        let script = Some(script::parser::parse_source(self.script_source)?);
 
         // --------------------
         // Read in input object files
@@ -86,13 +76,11 @@ impl Linker {
                     ))?,
             );
 
-            println!("---- INPUT OBJECT {} ------", object_path.to_string_lossy());
+            println!("\n\t\t---- ADDING INPUT OBJECT {} ------\n", object_path.to_string_lossy());
             println!("{}", input_object);
 
             output_object.add_input_object(&input_object)?;
         }
-
-        // todo!();
 
         // --------------------
         // Read in libraries
@@ -120,42 +108,13 @@ impl Linker {
             output_object.use_library(&mut library)?;
         }
 
-        // --------------------
-        // Allocate storate for common symbols in .bss
-        let bss_common = Rc::new(
-            Section::empty(".bss", SectionType::Uninitialized)
-                .flags(SectionFlags::READ | SectionFlags::WRITE | SectionFlags::ALLOC)
-                .build(),
-        );
+        // Execute script
+        output_object.build(script.unwrap())?;
 
-        for (_, symbol) in &output_object.symbol_table {
-            if symbol.flags().contains(SymbolDefFlags::COMMON) {
-                log::debug!(
-                    "relocating undefined symbol `{}` to common .bss section {:p}",
-                    symbol.name(),
-                    &*bss_common
-                );
+        // TODO: resolve symbol values
+        // Then fix ups!
 
-                // pad .bss to properly align
-                let value = match symbol.alignment() {
-                    0 | 1 => symbol.value(),
-                    alignment => align_up(bss_common.size(), alignment),
-                };
-
-                let padding = bss_common.size() - value;
-                symbol.set_value(value);
-                symbol.set_section(bss_common.clone());
-                bss_common.expand(padding + symbol.size());
-            }
-        }
-        log::debug!("added {} B common .bss section", bss_common.size());
-        output_object.add_section(bss_common.clone())?;
-
-        output_object.merge_sections()?;
-        output_object.allocate_storage(PAGE_SIZE)?;
-        output_object.resolve_symbol_values()?;
-
-        println!("---------- OUTPUT OBJECT ---------- ");
+        println!("\n\t\t---------- WRITING OUTPUT OBJECT ---------- \n");
         println!("{}", output_object);
 
         Ok(output_object)
