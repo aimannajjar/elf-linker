@@ -2,9 +2,11 @@ use std::{
     cell::RefCell,
     fmt::Display,
     ops::{BitAnd, BitOr, BitOrAssign},
-    rc::Rc,
+    rc::{Rc, Weak},
     str::FromStr,
 };
+
+use crate::object::RelocatableObject;
 
 #[derive(Debug)]
 pub struct Section {
@@ -14,12 +16,13 @@ pub struct Section {
 #[derive(Debug)]
 #[allow(dead_code)]
 pub struct SectionCell {
-    pub name: String,
-    pub section_type: SectionType,
-    pub size: u64,
-    pub start: u64,
-    pub file_offset: u64,
-    pub flags: SectionFlags,
+    pub(crate) section_type: SectionType,
+    pub(crate) name: String,
+    pub(crate) size: u64,
+    pub(crate) start: u64,
+    pub(crate) flags: SectionFlags,
+    pub(crate) file_offset: u64,
+    pub(crate) source: Weak<RelocatableObject>,
 }
 
 pub struct SectionBuilder {
@@ -49,7 +52,7 @@ pub enum SectionType {
 /// It has its own distinct Section metadata but also has references to sections it was composed of
 #[allow(dead_code)]
 #[derive(Debug)]
-pub(crate) struct MergedSection {
+pub(crate) struct OutputSection {
     section: Section,
     pub(crate) inner_sections: Vec<Rc<Section>>,
 }
@@ -64,6 +67,7 @@ impl SectionBuilder {
                 start: self.start,
                 file_offset: self.file_offset,
                 flags: self.flags,
+                source: Weak::new(),
             }),
         }
     }
@@ -129,12 +133,20 @@ impl Section {
         aligned
     }
 
+    pub(crate) fn set_source(&self, source: Weak<RelocatableObject>) {
+        self.inner.borrow_mut().source = source;
+    }
+
     pub(crate) fn expand(&self, size: u64) {
         self.inner.borrow_mut().size += size as u64;
     }
 
     pub(crate) fn size(&self) -> u64 {
         self.inner.borrow().size
+    }
+
+    pub(crate) fn source(&self) -> Weak<RelocatableObject> {
+        self.inner.borrow().source.clone()
     }
 
     pub(crate) fn flags(&self) -> SectionFlags {
@@ -159,22 +171,28 @@ impl Section {
 
     pub(crate) fn display_header() -> String {
         format!(
-            "{:<20} {:<8} {:<8} {:<8} {:<8}",
-            "NAME", "OFFSET", "START", "SIZE", "TYPE"
+            "{:<20} {:<8} {:<8} {:<8} {:<25} {}",
+            "NAME", "OFFSET", "START", "SIZE", "TYPE", "SOURCE"
         )
     }
 }
 
 impl Display for Section {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut source = String::new();
+        if let Some(parent) = self.source().upgrade() {
+            source.push_str(&parent.name);
+        }
+
         write!(
             f,
-            "{:<20} {:08X} {:08X} {:06X}\t{:20}\t(Ref: {:>p})",
+            "{:<20} {:08X} {:08X} {:06X}\t{:25} {}\t(Ref: {:>p})",
             self.name(),
             self.file_offset(),
             self.start(),
             self.size(),
             format!("{:?}", self.section_type()),
+            source,
             self
         )
     }
@@ -262,14 +280,14 @@ impl FromStr for SectionFlags {
     }
 }
 
-// ---------------- MergedSection Impl ------------------
+// ---------------- OutputSection Impl ------------------
 #[derive(Debug, thiserror::Error)]
 pub enum MergeError {
     #[error("error merging '{}': found two different types: '{:?}' and '{:?}'", .0, .1, .2)]
     SectionTypeMismatch(String, SectionType, SectionType),
 }
 
-impl MergedSection {
+impl OutputSection {
     /// Creates one combined section composed of inner sections
     /// It sets the size to the total size of all sections
     /// and bitwise ORs their flags
@@ -277,12 +295,13 @@ impl MergedSection {
         name: String,
         start: u64,
         sections: Vec<Rc<Section>>,
-    ) -> Result<MergedSection, MergeError> {
+    ) -> Result<OutputSection, MergeError> {
         let mut section_type = None;
-        let mut total_size = 0;
+        let mut counter = 0;
         let mut flags = SectionFlags::empty();
         for section in &sections {
-            total_size += section.size();
+            section.set_address(start + counter);
+            counter += section.size();
             flags |= section.flags();
             if let Some(prev_type) = section_type
                 && prev_type != section.section_type()
@@ -297,10 +316,10 @@ impl MergedSection {
             }
         }
 
-        Ok(MergedSection {
+        Ok(OutputSection {
             section: Section::empty(&name, SectionType::Program)
                 .start(start)
-                .size(total_size)
+                .size(counter)
                 .flags(SectionFlags::empty())
                 .section_type(section_type.unwrap_or(SectionType::Uninitialized))
                 .build(),
@@ -308,12 +327,16 @@ impl MergedSection {
         })
     }
 
+    pub(crate) fn name(&self) -> String {
+        self.section.name()
+    }
+
     pub(crate) fn size(&self) -> u64 {
         self.section.size()
     }
 }
 
-impl Display for MergedSection {
+impl Display for OutputSection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.section)
     }

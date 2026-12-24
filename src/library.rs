@@ -45,10 +45,10 @@ impl Library {
         match self.object_cache.contains_key(&offset) {
             true => Ok(self.object_cache.get(&offset).unwrap().clone()),
             false => {
-                let object = Rc::new(RelocatableObject::from_buffer_offset(
+                let object =RelocatableObject::from_buffer_offset(
                     &mut self.reader,
                     offset as u64 + 2, // advance two more lines to skip header
-                )?);
+                )?.clone();
                 self.object_cache.insert(offset, object.clone());
                 Ok(object)
             }

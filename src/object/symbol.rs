@@ -1,10 +1,11 @@
-use super::Section;
 use std::{
     cell::RefCell,
     fmt::Display,
     ops::{BitOr, BitOrAssign},
     rc::Rc,
 };
+
+use crate::object::section::Section;
 
 /// Symbol is thin wrapper around SymbolCell
 /// SymbolCell is interior mutable type but Symbol's API abstracts borrow checking

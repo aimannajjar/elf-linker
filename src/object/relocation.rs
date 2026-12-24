@@ -1,7 +1,6 @@
 use std::str::FromStr;
 
-use super::Section;
-use super::Symbol;
+use crate::object::{section::Section, symbol::Symbol};
 
 #[derive(Debug)]
 #[allow(dead_code)]

@@ -4,7 +4,8 @@
 }:
 
 {
-  packages = [ pkgs.gnumake ];
+  packages = [ pkgs.gnumake pkgs.musl ];
+  stdenv = pkgs.pkgsStatic.stdenv;
 
   languages.c.enable = true;
   languages.rust = {
@@ -12,5 +13,3 @@
     channel = "nightly";
   };
 }
-
-

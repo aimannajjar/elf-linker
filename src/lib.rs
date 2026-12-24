@@ -6,12 +6,13 @@ mod utils;
 
 use std::fs::File;
 use std::io::{self, Read};
-use std::{path::PathBuf, rc::Rc};
+use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 
 use crate::library::Library;
-use crate::object::{LoadableObject, RelocatableObject};
+use crate::object::LoadableObject;
+use crate::object::RelocatableObject;
 
 /// Linker holds linking configuration and implements linking interface
 /// Create empty using [Linker::new()], add input objects via [Linker::add_object()]
@@ -64,22 +65,23 @@ impl Linker {
         // --------------------
         // Read in input object files
         for object_path in self.object_paths {
-            let input_object = Rc::new(
-                RelocatableObject::from_path(&object_path)
-                    .context(format!(
-                        "failed to open object file: {}",
-                        object_path.to_string_lossy()
-                    ))
-                    .context(format!(
-                        "failed to parse object file: {}",
-                        object_path.to_string_lossy()
-                    ))?,
-            );
+            let input_object = RelocatableObject::from_path(&object_path)
+                .context(format!(
+                    "failed to open object file: {}",
+                    object_path.to_string_lossy()
+                ))
+                .context(format!(
+                    "failed to parse object file: {}",
+                    object_path.to_string_lossy()
+                ))?;
 
-            println!("\n\t\t---- ADDING INPUT OBJECT {} ------\n", object_path.to_string_lossy());
+            println!(
+                "\n\t\t---- ADDING INPUT OBJECT {} ------\n",
+                object_path.to_string_lossy()
+            );
             println!("{}", input_object);
 
-            output_object.add_input_object(&input_object)?;
+            output_object.add_input_object(input_object)?;
         }
 
         // --------------------
@@ -110,6 +112,9 @@ impl Linker {
 
         // Execute script
         output_object.build(script.unwrap())?;
+
+        // Resolve symbol values
+        output_object.resolve_symbol_values()?;
 
         // TODO: resolve symbol values
         // Then fix ups!

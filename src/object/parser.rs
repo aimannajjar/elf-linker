@@ -13,15 +13,9 @@ use crate::{
         section::ElfSectionHeader,
         string_table::ElfStringTable,
         symbol::{ElfSymbol, ElfSymbolTable},
-    },
-    object::{
-        Relocation, SymbolDefFlags,
-        error::RelocatableObjectError,
-        relocation::RelocationType,
-        section::{Section, SectionType},
-        symbol::{Symbol, SymbolCell, SymbolType},
-    },
-    utils::Endianness,
+    }, object::{
+        error::RelocatableObjectError, relocation::{Relocation, RelocationType}, section::{Section, SectionType}, symbol::{Symbol, SymbolCell, SymbolDefFlags, SymbolType},
+    }, utils::Endianness,
 };
 
 #[derive(Debug, Clone, Copy)]

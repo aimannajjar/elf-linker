@@ -4,15 +4,9 @@ use crate::{
     elf::{
         header::ElfHeaderError, section::ElfSectionError, string_table::ElfStringTableError,
         symbol::ElfSymbolError,
-    },
-    library::error::LibraryError,
-    object::{
-        SymbolDefFlags,
-        relocation::RelocationTypeError,
-        section::{MergeError, SectionFlagsError},
-        symbol::SymbolError,
-    },
-    utils::ParseError,
+    }, library::error::LibraryError, object::{
+        relocation::RelocationTypeError, section::{MergeError, SectionFlagsError}, segment::SegmentError, symbol::{SymbolDefFlags, SymbolError},
+    }, utils::ParseError,
 };
 
 #[allow(dead_code)]
@@ -138,4 +132,7 @@ pub(crate) enum LoadableObjectError {
 
     #[error("Segments can only have literal addresses or location counter")]
     SegmentInvalidLocation,
+
+    #[error("SegmentError")]
+    SegmentError(#[from] SegmentError),
 }
