@@ -219,17 +219,6 @@ impl<'a> ElfObjectParser<'a> {
 
         let section_index = symbol.sh_index() as usize;
 
-        // for COMMON symbols, value means alignment
-        // and they must have zero section no
-        // let mut alignment = 0;
-        // if flags.contains(SymbolDefFlags::COMMON) {
-        //     alignment = value;
-        //     value = 0;
-        //     if section_no != 0 {
-        //         return Err(RelocatableObjectError::InvalidCommonSection(name));
-        //     }
-        // }
-
         Ok(Some(Symbol::from_cell(SymbolCell {
             name,
             symbol_type,

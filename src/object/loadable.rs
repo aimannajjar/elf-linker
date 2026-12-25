@@ -1,4 +1,7 @@
 use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{BufWriter, Cursor, Write};
+use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::{cmp::Ordering, rc::Rc};
 
@@ -9,8 +12,10 @@ use crate::object::RelocatableObject;
 use crate::object::error::LoadableObjectError;
 use crate::object::section::{OutputSection, Section};
 use crate::object::segment::Segment;
+use crate::object::serializer::FileHeaderBuilder;
 use crate::object::symbol::{Symbol, SymbolCell, SymbolDefFlags, SymbolType};
 use crate::script::{BuildStep, Expression, InputRule, Location, Script, SectionDefinition};
+use crate::utils::Endianness;
 use crate::{elf, utils};
 
 /// LoadableObject represent an object composed of one or more linked relocatable object files
@@ -32,15 +37,15 @@ pub struct LoadableObject {
                                          // write out linked object
 }
 
+static SKIP_SECTIONS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
+    let mut set = HashSet::new();
+    set.insert("_GLOBAL_OFFSET_TABLE_");
+    set
+});
+
 // -------------- LoadableObject Impl -------------------
 #[allow(dead_code)]
 impl LoadableObject {
-    const SKIP_SECTIONS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
-        let mut set = HashSet::new();
-        set.insert("_GLOBAL_OFFSET_TABLE_");
-        set
-    });
-
     const HEADER_SIZE: u64 = size_of::<elf::header::ElfHeader>() as u64 + 54;
 
     pub(crate) fn empty() -> Self {
@@ -69,7 +74,7 @@ impl LoadableObject {
     ) -> Result<(), LoadableObjectError> {
         self.objects.push(input_object.clone());
         for section in input_object.inner.borrow_mut().sections.iter() {
-            if !Self::SKIP_SECTIONS.contains(section.name().as_str()) {
+            if !SKIP_SECTIONS.contains(section.name().as_str()) {
                 self.input_sections.push(section.clone())
             }
         }
@@ -372,6 +377,18 @@ impl LoadableObject {
                 }
             };
         }
+        Ok(())
+    }
+
+    pub(crate) fn write_object(&mut self, path: PathBuf) -> Result<(), LoadableObjectError> {
+        let mut buf = BufWriter::new(File::create(path)?);
+        buf.write_all(
+            &FileHeaderBuilder::new()
+                .entry(0x40000)
+                .prog_headers_len(2)
+                .build(Endianness::Little),
+        )?;
+
         Ok(())
     }
 }

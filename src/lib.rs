@@ -122,6 +122,8 @@ impl Linker {
         println!("\n\t\t---------- WRITING OUTPUT OBJECT ---------- \n");
         println!("{}", output_object);
 
+        output_object.write_object("./a.out".into())?;
+
         Ok(output_object)
     }
 }

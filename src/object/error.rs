@@ -1,12 +1,18 @@
-use std::num::ParseIntError;
+use std::{io, num::ParseIntError};
 
 use crate::{
     elf::{
         header::ElfHeaderError, section::ElfSectionError, string_table::ElfStringTableError,
         symbol::ElfSymbolError,
-    }, library::error::LibraryError, object::{
-        relocation::RelocationTypeError, section::{MergeError, SectionFlagsError}, segment::SegmentError, symbol::{SymbolDefFlags, SymbolError},
-    }, utils::ParseError,
+    },
+    library::error::LibraryError,
+    object::{
+        relocation::RelocationTypeError,
+        section::{MergeError, SectionFlagsError},
+        segment::SegmentError,
+        symbol::{SymbolDefFlags, SymbolError},
+    },
+    utils::ParseError,
 };
 
 #[allow(dead_code)]
@@ -135,4 +141,7 @@ pub(crate) enum LoadableObjectError {
 
     #[error("SegmentError")]
     SegmentError(#[from] SegmentError),
+
+    #[error("i/o error while writing object")]
+    IOError(#[from] io::Error),
 }

@@ -11,7 +11,7 @@ pub(crate) struct ElfSectionHeader {
 }
 
 #[repr(C, packed)]
-struct ElfSectionHeaderEntry {
+pub(crate) struct ElfSectionHeaderEntry {
     sh_name: [u8; 4],      /* Section name */
     sh_type: [u8; 4],      /* Section type */
     sh_flags: [u8; 8],     /* Section attributes */

@@ -18,7 +18,8 @@ pub(crate) struct SegmentBuilder {
     pub(crate) file_offset: u64,
 }
 
-pub(crate) struct SegmentFlags(u64);
+#[derive(Debug, Default)]
+pub(crate) struct SegmentFlags(u32);
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum SegmentError {
@@ -109,6 +110,12 @@ impl SegmentFlags {
     const EXEC: SegmentFlags = SegmentFlags(1);
     const WRITE: SegmentFlags = SegmentFlags(1 << 1);
     const READ: SegmentFlags = SegmentFlags(1 << 2);
+}
+
+impl From<SegmentFlags> for u32 {
+    fn from(value: SegmentFlags) -> Self {
+        value.0
+    }
 }
 
 impl fmt::Display for SegmentFlags {

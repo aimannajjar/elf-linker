@@ -52,26 +52,43 @@ pub(crate) enum ElfHeaderError {
 #[allow(dead_code)]
 impl ElfHeader {
     // ELF Magic
-    const MAGIC: [u8; 4] = *b"\x7fELF";
+    pub(crate) const MAGIC: [u8; 4] = *b"\x7fELF";
+
+    // ELF Version
+    pub(crate) const EV_CURRENT: u32 = 1;
+
+    // Machine types
+    pub(crate) const EM_X86_64: u16 = 62;
 
     // Identity Field Indexes
-    const EL_MAG0: usize = 0;
-    const EL_MAG1: usize = 1;
-    const EL_MAG2: usize = 2;
-    const EL_MAG3: usize = 3;
-    const EI_CLASS: usize = 4;
-    const EI_DATA: usize = 5;
-    const EI_VERSION: usize = 6;
-    const EI_OSABI: usize = 7;
-    const EI_ABIVERSION: usize = 8;
-    const EI_PAD: usize = 9;
-    const EI_NIDENT: usize = 16;
+    pub(crate) const EI_MAG0: usize = 0;
+    pub(crate) const EI_MAG1: usize = 1;
+    pub(crate) const EI_MAG2: usize = 2;
+    pub(crate) const EI_MAG3: usize = 3;
+    pub(crate) const EI_CLASS: usize = 4;
+    pub(crate) const EI_DATA: usize = 5;
+    pub(crate) const EI_VERSION: usize = 6;
+    pub(crate) const EI_OSABI: usize = 7;
+    pub(crate) const EI_ABIVERSION: usize = 8;
+    pub(crate) const EI_PAD: usize = 9;
+    pub(crate) const EI_NIDENT: usize = 16;
 
     // ELF Types
-    const ET_NONE: u16 = 0;
-    const ET_REL: u16 = 1;
-    const ET_EXEC: u16 = 2;
-    const ET_DYN: u16 = 3;
+    pub(crate) const ET_NONE: u16 = 0;
+    pub(crate) const ET_REL: u16 = 1;
+    pub(crate) const ET_EXEC: u16 = 2;
+    pub(crate) const ET_DYN: u16 = 3;
+
+    // ELF File Classes
+    pub(crate) const ELFCLASS32: u8 = 1;
+    pub(crate) const ELFCLASS64: u8 = 2;
+
+    // Data encodings
+    pub(crate) const ELFDATA2LSB: u8 = 1;
+    pub(crate) const ELFDATA2MSB: u8 = 2;
+
+    // OS/ABIs
+    pub(crate) const ELFOSABI_SYSV: u8 = 0;
 
     pub(crate) fn empty() -> ElfHeader {
         Self::default()
@@ -87,7 +104,7 @@ impl ElfHeader {
     }
 
     pub(crate) fn is_magic_valid(&self) -> bool {
-        self.ident[Self::EL_MAG0..=Self::EL_MAG3] == Self::MAGIC
+        self.ident[Self::EI_MAG0..=Self::EI_MAG3] == Self::MAGIC
     }
 
     pub(crate) fn is_reloctable(&self) -> bool {
@@ -95,7 +112,7 @@ impl ElfHeader {
     }
 
     pub(crate) fn magic(&self) -> String {
-        String::from_utf8_lossy(&self.ident[Self::EL_MAG0..=Self::EL_MAG3]).to_string()
+        String::from_utf8_lossy(&self.ident[Self::EI_MAG0..=Self::EI_MAG3]).to_string()
     }
 
     pub(crate) fn elf_header_size(&self) -> u16 {
