@@ -1,11 +1,11 @@
 use std::cell::RefCell;
-use std::io::{BufReader, Seek, SeekFrom};
+use std::io::BufReader;
 use std::{fmt::Display, fs::File, path::Path, rc::Rc};
 
 pub(crate) use super::relocation::Relocation;
 pub(crate) use super::section::{Section, SectionType};
 pub(crate) use super::symbol::Symbol;
-use crate::elf::relocation::ElfRel;
+use crate::elf::relocation::ElfRela;
 use crate::object::error::RelocatableObjectError;
 use crate::object::parser::ElfObjectParser;
 use crate::object::symbol::SymbolType;
@@ -24,7 +24,7 @@ pub(crate) struct RelocatableObjectInner {
     pub(crate) reader: Option<BufReader<File>>,
     pub(crate) sections: Vec<Rc<Section>>,
     pub(crate) symbols: Vec<Rc<Symbol>>,
-    pub(crate) relocations: Vec<Rc<Relocation>>,
+    pub(crate) relocations: Vec<Relocation>,
 }
 
 // -------------- RelocatableObjectFile Impl -------------------
@@ -57,7 +57,6 @@ impl RelocatableObject {
         let mut inner = obj.inner.borrow_mut();
         let mut symtab_section = None;
         let mut strtab_section = None;
-        let mut rel_sections = Vec::new();
         let mut rela_sections = Vec::new();
         for i in 0..header.section_count {
             let section = Rc::new(parser.read_section(i as u16)?);
@@ -67,8 +66,6 @@ impl RelocatableObject {
                 symtab_section = Some(section.clone())
             } else if section.section_type() == SectionType::SymbolStringTable {
                 strtab_section = Some(section.clone())
-            } else if section.section_type() == SectionType::Relocation {
-                rel_sections.push(section.clone());
             } else if section.section_type() == SectionType::RelocationWithAddend {
                 rela_sections.push(section.clone());
             }
@@ -88,7 +85,7 @@ impl RelocatableObject {
             // resolve section index into Section
             if !symbol.in_special_section() {
                 let section = inner.sections.get(symbol.section_index()).ok_or_else(|| {
-                    RelocatableObjectError::SymbolSectionReesolveError(
+                    RelocatableObjectError::SymbolSectionResolveError(
                         symbol.name(),
                         symbol.section_index(),
                     )
@@ -105,14 +102,33 @@ impl RelocatableObject {
         }
 
         // parse relocation tables
-        for rel_tbl in rel_sections {
-            while let Some(rel) = parser.read_relocation()? {
-                println!("READ RELOCATION: {:?}", rel);
+        let mut relocations = Vec::new();
+        for rel_tbl in rela_sections {
+            for mut rel in parser.read_relocation_table(rel_tbl)? {
+                // resolve section index into Section
+                let section = inner.sections.get(rel.section_no as usize).ok_or_else(|| {
+                    RelocatableObjectError::RelocationSectionResolveError(
+                        rel.offset,
+                        rel.section_no,
+                    )
+                })?;
+                rel.section = Some(section.clone());
+
+                // resolve symbol index into a symbol
+                let symbol = inner.symbols.get(rel.symbol_no as usize).ok_or_else(|| {
+                    RelocatableObjectError::RelocationSectionResolveError(
+                        rel.offset,
+                        rel.section_no,
+                    )
+                })?;
+                rel.symbol = Some(symbol.clone());
+                relocations.push(rel);
             }
         }
 
         // TODO: need to refactor into cleaner designer
         inner.reader = Some(reader);
+        inner.relocations = relocations;
 
         Ok(obj.clone())
     }
@@ -131,6 +147,12 @@ impl Display for RelocatableObject {
         write!(f, "{}\n", Symbol::display_header())?;
         for sym in &self.inner.borrow().symbols {
             write!(f, "{}\n", sym)?;
+        }
+
+        write!(f, "\n{:^80}\n", "RELOCATION ENTRIES\n")?;
+        write!(f, "{}\n", Relocation::display_header())?;
+        for rel in &self.inner.borrow().relocations {
+            write!(f, "{}\n", rel)?;
         }
         Ok(())
     }

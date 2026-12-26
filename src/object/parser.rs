@@ -3,13 +3,17 @@
 
 use std::{
     fs::File,
-    io::{BufRead, BufReader, Seek, SeekFrom},
-    str::FromStr,
+    io::{BufReader, Seek, SeekFrom},
+    rc::Rc,
 };
 
 use crate::{
     elf::{
-        header::ElfHeader, relocation::ElfRel, section::ElfSectionHeader, string_table::ElfStringTable, symbol::{ElfSymbol, ElfSymbolTable}
+        header::ElfHeader,
+        relocation::{ElfRela, ElfRelaInner},
+        section::ElfSectionHeader,
+        string_table::ElfStringTable,
+        symbol::{ElfSymbol, ElfSymbolTable},
     },
     object::{
         error::RelocatableObjectError,
@@ -110,16 +114,51 @@ impl<'a> ElfObjectParser<'a> {
 
         let section = Section::empty(&name, section_type)
             .size(section_header.size())
+            .info(section_header.sh_info())
             .file_offset(section_header.offset())
             .build();
         Ok(section)
     }
 
-    pub(crate) fn read_relocation(&mut self) -> Result<Option<Relocation>, RelocatableObjectError> {
-        let rel = ElfRel::from_reader(self.reader, self.header.unwrap().endianness);
+    pub(crate) fn read_relocation_table(
+        &mut self,
+        section: Rc<Section>,
+    ) -> Result<Vec<Relocation>, RelocatableObjectError> {
+        self.reader.seek(SeekFrom::Start(section.file_offset()))?;
+        let section_no = section.info() as u64;
 
-        todo!()
+        let rel_count = section.size() as usize / size_of::<ElfRelaInner>();
+        log::debug!(
+            "Reading {} relocations (total size: {}) from table at {:08X}",
+            rel_count,
+            section.size(),
+            section.file_offset()
+        );
 
+        let mut relocs = Vec::new();
+        for _ in 0..rel_count {
+            let rel = ElfRela::from_reader(self.reader, self.header.unwrap().endianness)?;
+            let rel_type = rel.rel_type();
+            let rel = Relocation {
+                offset: rel.offset(),
+                symbol_no: rel.sym_index() as u64,
+                symbol: None,
+                section_no,
+                section: None,
+                relocation_type: match rel_type {
+                    ElfRela::R_X86_64_NONE => RelocationType::None,
+                    ElfRela::R_X86_64_64 => RelocationType::Direct64,
+                    ElfRela::R_X86_64_PC32 => RelocationType::Relative32,
+                    _ => {
+                        panic!("unsupported relocation type: {}", rel.rel_type());
+                    }
+                },
+            };
+
+            relocs.push(rel);
+        }
+
+        Ok(relocs)
     }
 
     pub(crate) fn load_symbol_table(

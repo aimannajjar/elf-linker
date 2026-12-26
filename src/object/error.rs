@@ -2,12 +2,10 @@ use std::{io, num::ParseIntError};
 
 use crate::{
     elf::{
-        header::ElfHeaderError, section::ElfSectionError, string_table::ElfStringTableError,
-        symbol::ElfSymbolError,
+        header::ElfHeaderError, relocation::ElfRelaError, section::ElfSectionError, string_table::ElfStringTableError, symbol::ElfSymbolError
     },
     library::error::LibraryError,
     object::{
-        relocation::RelocationTypeError,
         section::{MergeError, SectionFlagsError},
         segment::SegmentError,
         symbol::{SymbolDefFlags, SymbolError},
@@ -72,9 +70,6 @@ pub enum RelocatableObjectError {
     #[error("invalid relocation specification")]
     InvalidRelocation,
 
-    #[error("invalid relocation type")]
-    RelocationTypeError(#[from] RelocationTypeError),
-
     #[error("insufficent section size for section {}", .0)]
     SectionSizeInsufficient(usize),
 
@@ -93,6 +88,9 @@ pub enum RelocatableObjectError {
     #[error("error while reading in an ELF section")]
     ElfSectionError(#[from] ElfSectionError),
 
+    #[error("error while reading in an ELF relocation table")]
+    ElfRelError(#[from] ElfRelaError),
+
     #[error("error while reading a string from string table")]
     ElfStringTableError(#[from] ElfStringTableError),
 
@@ -103,7 +101,10 @@ pub enum RelocatableObjectError {
     ElfSymbolTableError(#[from] ElfSymbolError),
 
     #[error("Symbol '{}': could not resolve its section index: {}", .0, .1)]
-    SymbolSectionReesolveError(String, usize),
+    SymbolSectionResolveError(String, usize),
+
+    #[error("Relocation with offset '{:08X}': could not resolve its section index: {}", .0, .1)]
+    RelocationSectionResolveError(u64, u64),
 }
 
 #[allow(dead_code)]

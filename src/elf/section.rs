@@ -72,6 +72,10 @@ impl ElfSectionHeader {
         })
     }
 
+    pub(crate) fn sh_info(&self) -> u32 {
+        read_u32!(self.entry.sh_info, self.endianness)
+    }
+
     pub(crate) fn offset(&self) -> u64 {
         read_u64!(self.entry.sh_offset, self.endianness)
     }

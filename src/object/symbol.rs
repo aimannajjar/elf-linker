@@ -185,7 +185,7 @@ impl Symbol {
             .as_ref()
             .ok_or(SymbolError::UnresolvedSection)?;
 
-        let section_start = section.start();
+        let section_start = section.address();
 
         log::debug!(
             "resolved symbol `{}`'s value to {:08X}",

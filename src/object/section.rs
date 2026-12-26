@@ -23,6 +23,7 @@ pub struct SectionCell {
     pub(crate) flags: SectionFlags,
     pub(crate) file_offset: u64,
     pub(crate) source: Weak<RelocatableObject>,
+    pub(crate) info: u32,
 }
 
 pub struct SectionBuilder {
@@ -32,6 +33,7 @@ pub struct SectionBuilder {
     start: u64,
     flags: SectionFlags,
     file_offset: u64,
+    info: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +70,7 @@ impl SectionBuilder {
                 start: self.start,
                 file_offset: self.file_offset,
                 flags: self.flags,
+                info: self.info,
                 source: Weak::new(),
             }),
         }
@@ -82,6 +85,12 @@ impl SectionBuilder {
     #[inline]
     pub(crate) fn section_type(mut self, section_type: SectionType) -> Self {
         self.section_type = section_type;
+        self
+    }
+
+    #[inline]
+    pub(crate) fn info(mut self, info: u32) -> Self {
+        self.info = info;
         self
     }
 
@@ -113,6 +122,7 @@ impl Section {
             size: 0,
             start: 0,
             file_offset: 0,
+            info: 0,
             flags: SectionFlags::empty(),
         }
     }
@@ -120,6 +130,11 @@ impl Section {
     pub(crate) fn address(&self) -> u64 {
         let inner = self.inner.borrow();
         inner.start
+    }
+
+    #[inline]
+    pub(crate) fn info(&self) -> u32 {
+        self.inner.borrow().info
     }
 
     pub(crate) fn set_address(&self, start: u64) {
@@ -158,10 +173,6 @@ impl Section {
         self.inner.borrow().section_type
     }
 
-    pub(crate) fn start(&self) -> u64 {
-        self.inner.borrow().start
-    }
-
     pub(crate) fn name(&self) -> String {
         self.inner.borrow().name.clone()
     }
@@ -190,7 +201,7 @@ impl Display for Section {
             "{:<20} {:08X} {:08X} {:06X}\t{:25} {}\t(Ref: {:>p})",
             self.name(),
             self.file_offset(),
-            self.start(),
+            self.address(),
             self.size(),
             format!("{:?}", self.section_type()),
             source,
