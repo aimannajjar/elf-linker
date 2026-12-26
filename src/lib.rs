@@ -13,6 +13,7 @@ use anyhow::{Context, Result};
 use crate::library::Library;
 use crate::object::LoadableObject;
 use crate::object::RelocatableObject;
+use crate::utils::Endianness;
 
 /// Linker holds linking configuration and implements linking interface
 /// Create empty using [Linker::new()], add input objects via [Linker::add_object()]
@@ -57,7 +58,7 @@ impl Linker {
     }
 
     pub fn link(self) -> Result<LoadableObject> {
-        let mut output_object = LoadableObject::empty();
+        let mut output_object = LoadableObject::empty(Endianness::Little);
 
         // Parse linker script
         let script = Some(script::parser::parse_source(self.script_source)?);

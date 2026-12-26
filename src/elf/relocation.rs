@@ -3,7 +3,7 @@ use std::{
     io::{self, BufReader, Read},
 };
 
-use crate::utils::{Endianness, read_u64};
+use crate::utils::{Endianness, read_i64, read_u64};
 
 pub(crate) struct ElfRela {
     inner: ElfRelaInner,
@@ -30,7 +30,6 @@ pub(crate) enum ElfRelaError {
 }
 
 impl ElfRela {
-
     pub(crate) const R_X86_64_NONE: u32 = 0;
     pub(crate) const R_X86_64_64: u32 = 1;
     pub(crate) const R_X86_64_PC32: u32 = 2;
@@ -59,8 +58,7 @@ impl ElfRela {
         (info & 0xffffffff).try_into().unwrap()
     }
 
-    pub(crate) fn addend(&self) -> u64 {
-        read_u64!(self.inner.r_addend, self.endian)
+    pub(crate) fn addend(&self) -> i64 {
+        read_i64!(self.inner.r_addend, self.endian)
     }
 }
-

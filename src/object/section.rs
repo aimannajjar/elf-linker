@@ -10,23 +10,25 @@ use crate::object::RelocatableObject;
 
 #[derive(Debug)]
 pub struct Section {
+    pub(crate) section_no: u16,
     inner: RefCell<SectionCell>,
 }
 
 #[derive(Debug)]
 #[allow(dead_code)]
 pub struct SectionCell {
-    pub(crate) section_type: SectionType,
     pub(crate) name: String,
     pub(crate) size: u64,
     pub(crate) start: u64,
     pub(crate) flags: SectionFlags,
     pub(crate) file_offset: u64,
     pub(crate) source: Weak<RelocatableObject>,
+    pub(crate) section_type: SectionType,
     pub(crate) info: u32,
 }
 
 pub struct SectionBuilder {
+    section_no: u16,
     name: String,
     section_type: SectionType,
     size: u64,
@@ -63,6 +65,7 @@ pub(crate) struct OutputSection {
 impl SectionBuilder {
     pub(crate) fn build(self) -> Section {
         Section {
+            section_no: self.section_no,
             inner: RefCell::new(SectionCell {
                 name: self.name,
                 section_type: self.section_type,
@@ -115,9 +118,10 @@ impl SectionBuilder {
 
 #[allow(dead_code)]
 impl Section {
-    pub(crate) fn empty(name: &str, section_type: SectionType) -> SectionBuilder {
+    pub(crate) fn empty(section_no: u16, name: &str, section_type: SectionType) -> SectionBuilder {
         SectionBuilder {
             name: name.into(),
+            section_no,
             section_type,
             size: 0,
             start: 0,
@@ -330,7 +334,7 @@ impl OutputSection {
         }
 
         Ok(OutputSection {
-            section: Section::empty(&name, SectionType::Program)
+            section: Section::empty(0, &name, SectionType::Program)
                 .start(start)
                 .size(counter)
                 .flags(SectionFlags::empty())

@@ -1,4 +1,4 @@
-use std::{fmt, rc::Rc, str::FromStr};
+use std::{fmt, rc::Rc};
 
 use crate::object::{section::Section, symbol::Symbol};
 
@@ -13,7 +13,8 @@ pub enum RelocationType {
 #[allow(dead_code)]
 pub(crate) struct Relocation {
     pub offset: u64,
-    pub section_no: u64,
+    pub addend: i64,
+    pub section_no: u16,
     pub section: Option<Rc<Section>>,
     pub symbol_no: u64,
     pub symbol: Option<Rc<Symbol>>,

@@ -27,6 +27,18 @@ macro_rules! read_u32 {
 }
 pub(crate) use read_u32;
 
+macro_rules! read_i64 {
+    ($field:expr, $e:expr) => {{
+        use crate::utils::Endianness;
+        if $e == Endianness::Little {
+            i64::from_le_bytes($field)
+        } else {
+            i64::from_be_bytes($field)
+        }
+    }};
+}
+pub(crate) use read_i64;
+
 macro_rules! read_u64 {
     ($field:expr, $e:expr) => {{
         use crate::utils::Endianness;

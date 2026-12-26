@@ -20,7 +20,7 @@ SECTIONS
   PROVIDE (etext = .);
   . = ALIGN(0x1000);
   . = SEGMENT_START("rodata-segment", .);
-  .rodata         : { *(.rodata) }
+  .rodata         : { *(.rodata) *(.rodata.str1.1) }
   . = ALIGN(0x1000);
   . = SEGMENT_START("data-segment", .);
   .data           :

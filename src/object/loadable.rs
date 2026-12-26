@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
+use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::{cmp::Ordering, rc::Rc};
@@ -12,6 +12,7 @@ use crate::elf::segment::ElfProgramHeader;
 use crate::library::Library;
 use crate::object::RelocatableObject;
 use crate::object::error::LoadableObjectError;
+use crate::object::relocation::RelocationType;
 use crate::object::section::{OutputSection, Section};
 use crate::object::segment::Segment;
 use crate::object::serializer::{FileHeaderBuilder, ProgramHeaderBuilder};
@@ -34,6 +35,7 @@ pub struct LoadableObject {
     pub(crate) symbol_table: IndexMap<String, Rc<Symbol>>,
     pub(crate) undefined_symbols: HashSet<String>,
 
+    endian: Endianness,
     entry: Option<String>,
     objects: Vec<Rc<RelocatableObject>>, // this will keep source objects reference
                                          // alive until we're ready to
@@ -52,13 +54,14 @@ impl LoadableObject {
     const HEADER_SIZE: u64 =
         size_of::<elf::header::ElfHeader>() as u64 + 6 * size_of::<ElfProgramHeader>() as u64;
 
-    pub(crate) fn empty() -> Self {
+    pub(crate) fn empty(endian: Endianness) -> Self {
         LoadableObject {
             input_sections: Vec::new(),
             output_sections: Vec::new(),
             segments: IndexMap::new(),
             symbol_table: IndexMap::new(),
             undefined_symbols: HashSet::new(),
+            endian,
             location_counter: 0,
             entry: None,
             objects: Vec::new(),
@@ -91,7 +94,9 @@ impl LoadableObject {
             let mut copied = symbol.clone();
 
             // Handle duplicates
-            if !symbol.is_section_name() && let Some(prev) = self.symbol_table.get(&symbol.name()) {
+            if !symbol.is_section_name()
+                && let Some(prev) = self.symbol_table.get(&symbol.name())
+            {
                 copied = Self::resolve_duplicates(prev.clone(), symbol.clone())?;
             }
 
@@ -162,7 +167,11 @@ impl LoadableObject {
         second: Rc<Symbol>,
     ) -> Result<Rc<Symbol>, LoadableObjectError> {
         type ResolutionFn = fn(Rc<Symbol>, Rc<Symbol>) -> Result<Rc<Symbol>, LoadableObjectError>;
-        log::debug!("resolving duplicate symbols {} and {}", first.is_section_name(), second.is_section_name());
+        log::debug!(
+            "resolving duplicate symbols {} and {}",
+            first.is_section_name(),
+            second.is_section_name()
+        );
 
         static VTABLE: LazyLock<HashMap<SymbolDefFlags, ResolutionFn>> = LazyLock::new(|| {
             let mut map = HashMap::new();
@@ -407,12 +416,6 @@ impl LoadableObject {
         Ok(())
     }
 
-
-    pub(crate) fn apply_relocations(&mut self) -> Result<(), LoadableObjectError> {
-
-        Ok(())
-    }
-
     pub(crate) fn write_object(&mut self, path: PathBuf) -> Result<(), LoadableObjectError> {
         let mut file = BufWriter::new(File::create(path)?);
         let entry_ident = self
@@ -433,7 +436,7 @@ impl LoadableObject {
             &FileHeaderBuilder::new()
                 .entry(entry_symbol.value())
                 .prog_headers_len(self.segments.iter().filter(|(_, s)| s.size() > 0).count())
-                .build(Endianness::Little),
+                .build(self.endian),
         )?;
 
         let offset_counter =
@@ -464,7 +467,7 @@ impl LoadableObject {
                 .offset(offset_counter)
                 .mem_size(segment.size())
                 .file_size(segment.size())
-                .build(Endianness::Little);
+                .build(self.endian);
 
             let sections = output_sections.entry(offset_counter).or_default();
             for section in &self.output_sections {
@@ -487,7 +490,7 @@ impl LoadableObject {
             file.seek(SeekFrom::Start(offset))?;
             for output_section in sections {
                 for input_section in &output_section.inner_sections {
-                    let obj = input_section
+                    let obj: Rc<RelocatableObject> = input_section
                         .source()
                         .upgrade()
                         .ok_or(LoadableObjectError::NoSource)?;
@@ -500,10 +503,41 @@ impl LoadableObject {
                         "about to write at position: 0x{:08X}",
                         file.stream_position()?
                     );
-                    let mut section_content = reader.take(input_section.size());
-                    let n = io::copy(&mut section_content, &mut file)?;
+                    let mut section_content = vec![0u8; input_section.size() as usize];
+                    reader.read_exact(&mut section_content[..input_section.size() as usize])?;
+
+                    // apply relocations
+                    if let Some(rel_tbl) = obj.relocations.get(&input_section.section_no) {
+                        for rel in rel_tbl {
+                            let sym = rel
+                                .symbol
+                                .as_ref()
+                                .ok_or(LoadableObjectError::SymbolUnresolved)?;
+
+                            match rel.relocation_type {
+                                RelocationType::Relative32 => {
+                                    log::trace!(
+                                        "applying patch: SYM VALUE {:08X}; ADDEND: {}; OFFSET: {:08X}",
+                                        sym.value(),
+                                        rel.addend,
+                                        rel.offset
+                                    );
+
+                                    let pc = input_section.address() + rel.offset;
+                                    let patch = sym.value() as i64 + rel.addend
+                                        - pc as i64;
+                                    let patch = patch as u32;
+                                    section_content[rel.offset as usize..rel.offset as usize + 4]
+                                        .copy_from_slice(&patch.to_le_bytes());
+                                }
+                                _ => todo!("non PC32 rela is still WIP"),
+                            }
+                        }
+                    }
+
+                    let n = file.write(&section_content[..input_section.size() as usize])?;
                     file.flush()?;
-                    if n < input_section.size() {
+                    if n < input_section.size() as usize {
                         return Err(LoadableObjectError::SectionSizeDiscrapency);
                     }
                     log::debug!("wrote {} bytes from section {}", n, input_section.name());

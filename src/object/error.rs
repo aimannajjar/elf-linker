@@ -104,7 +104,7 @@ pub enum RelocatableObjectError {
     SymbolSectionResolveError(String, usize),
 
     #[error("Relocation with offset '{:08X}': could not resolve its section index: {}", .0, .1)]
-    RelocationSectionResolveError(u64, u64),
+    RelocationSectionResolveError(u64, u16),
 }
 
 #[allow(dead_code)]
@@ -157,4 +157,7 @@ pub(crate) enum LoadableObjectError {
 
     #[error("entry symbol '{}' is undefined", .0)]
     EntryUndefined(String),
+
+    #[error("failed to apply a relocation: unresolved symbol")]
+    SymbolUnresolved,
 }

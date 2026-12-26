@@ -2,10 +2,11 @@ use std::cell::RefCell;
 use std::io::BufReader;
 use std::{fmt::Display, fs::File, path::Path, rc::Rc};
 
+use indexmap::IndexMap;
+
 pub(crate) use super::relocation::Relocation;
 pub(crate) use super::section::{Section, SectionType};
 pub(crate) use super::symbol::Symbol;
-use crate::elf::relocation::ElfRela;
 use crate::object::error::RelocatableObjectError;
 use crate::object::parser::ElfObjectParser;
 use crate::object::symbol::SymbolType;
@@ -24,7 +25,7 @@ pub(crate) struct RelocatableObjectInner {
     pub(crate) reader: Option<BufReader<File>>,
     pub(crate) sections: Vec<Rc<Section>>,
     pub(crate) symbols: Vec<Rc<Symbol>>,
-    pub(crate) relocations: Vec<Relocation>,
+    pub(crate) relocations: IndexMap<u16, Vec<Relocation>>, /* maps sectio_no to its relocations */
 }
 
 // -------------- RelocatableObjectFile Impl -------------------
@@ -102,7 +103,7 @@ impl RelocatableObject {
         }
 
         // parse relocation tables
-        let mut relocations = Vec::new();
+        let mut relocations: IndexMap<u16, Vec<Relocation>> = IndexMap::new();
         for rel_tbl in rela_sections {
             for mut rel in parser.read_relocation_table(rel_tbl)? {
                 // resolve section index into Section
@@ -122,7 +123,7 @@ impl RelocatableObject {
                     )
                 })?;
                 rel.symbol = Some(symbol.clone());
-                relocations.push(rel);
+                relocations.entry(rel.section_no).or_default().push(rel);
             }
         }
 
@@ -151,8 +152,10 @@ impl Display for RelocatableObject {
 
         write!(f, "\n{:^80}\n", "RELOCATION ENTRIES\n")?;
         write!(f, "{}\n", Relocation::display_header())?;
-        for rel in &self.inner.borrow().relocations {
-            write!(f, "{}\n", rel)?;
+        for rel_tbl in self.inner.borrow().relocations.values() {
+            for rel in rel_tbl {
+                write!(f, "{}\n", rel)?;
+            }
         }
         Ok(())
     }

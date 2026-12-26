@@ -112,7 +112,7 @@ impl<'a> ElfObjectParser<'a> {
             }
         };
 
-        let section = Section::empty(&name, section_type)
+        let section = Section::empty(index, &name, section_type)
             .size(section_header.size())
             .info(section_header.sh_info())
             .file_offset(section_header.offset())
@@ -125,7 +125,7 @@ impl<'a> ElfObjectParser<'a> {
         section: Rc<Section>,
     ) -> Result<Vec<Relocation>, RelocatableObjectError> {
         self.reader.seek(SeekFrom::Start(section.file_offset()))?;
-        let section_no = section.info() as u64;
+        let section_no = section.info() as u16;
 
         let rel_count = section.size() as usize / size_of::<ElfRelaInner>();
         log::debug!(
@@ -141,6 +141,7 @@ impl<'a> ElfObjectParser<'a> {
             let rel_type = rel.rel_type();
             let rel = Relocation {
                 offset: rel.offset(),
+                addend: rel.addend(),
                 symbol_no: rel.sym_index() as u64,
                 symbol: None,
                 section_no,
