@@ -144,4 +144,16 @@ pub(crate) enum LoadableObjectError {
 
     #[error("i/o error while writing object")]
     IOError(#[from] io::Error),
+
+    #[error("BUG: source section not set")]
+    NoSource,
+
+    #[error("section size in header larger than actual content")]
+    SectionSizeDiscrapency,
+
+    #[error("entry symbol is not set; please set it with ENTRY directive")]
+    EntryNotSet,
+
+    #[error("entry symbol '{}' is undefined", .0)]
+    EntryUndefined(String),
 }

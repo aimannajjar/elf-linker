@@ -20,6 +20,7 @@ pub(crate) struct RelocatableObject {
 #[allow(dead_code)]
 #[derive(Debug, Default)]
 pub(crate) struct RelocatableObjectInner {
+    pub(crate) reader: Option<BufReader<File>>,
     pub(crate) sections: Vec<Rc<Section>>,
     pub(crate) symbols: Vec<Rc<Symbol>>,
     pub(crate) relocations: Vec<Rc<Relocation>>,
@@ -34,7 +35,7 @@ impl RelocatableObject {
     }
 
     pub fn from_path(filename: &Path) -> Result<Rc<Self>, RelocatableObjectError> {
-        Self::parse(filename, &mut BufReader::new(File::open(filename)?))
+        Self::parse(filename, BufReader::new(File::open(filename)?))
     }
 
     pub fn from_buffer_offset(
@@ -46,9 +47,9 @@ impl RelocatableObject {
 
     fn parse(
         filename: &Path,
-        reader: &mut BufReader<File>,
+        mut reader: BufReader<File>,
     ) -> Result<Rc<RelocatableObject>, RelocatableObjectError> {
-        let mut parser = ElfObjectParser::new(reader);
+        let mut parser = ElfObjectParser::new(&mut reader);
         let header = parser.read_headers()?;
 
         let obj = Rc::new(RelocatableObject::empty(filename.to_string_lossy().into()));
@@ -95,6 +96,9 @@ impl RelocatableObject {
             inner.symbols.push(Rc::new(symbol));
             i += 1;
         }
+
+        // TODO: need to refactor into cleaner designer
+        inner.reader = Some(reader);
 
         Ok(obj.clone())
     }

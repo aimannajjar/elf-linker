@@ -1,18 +1,20 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufWriter, Cursor, Write};
+use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::{cmp::Ordering, rc::Rc};
 
 use indexmap::IndexMap;
 
+use crate::elf::header::ElfHeader;
+use crate::elf::segment::ElfProgramHeader;
 use crate::library::Library;
 use crate::object::RelocatableObject;
 use crate::object::error::LoadableObjectError;
 use crate::object::section::{OutputSection, Section};
 use crate::object::segment::Segment;
-use crate::object::serializer::FileHeaderBuilder;
+use crate::object::serializer::{FileHeaderBuilder, ProgramHeaderBuilder};
 use crate::object::symbol::{Symbol, SymbolCell, SymbolDefFlags, SymbolType};
 use crate::script::{BuildStep, Expression, InputRule, Location, Script, SectionDefinition};
 use crate::utils::Endianness;
@@ -32,6 +34,7 @@ pub struct LoadableObject {
     pub(crate) symbol_table: IndexMap<String, Rc<Symbol>>,
     pub(crate) undefined_symbols: HashSet<String>,
 
+    entry: Option<String>,
     objects: Vec<Rc<RelocatableObject>>, // this will keep source objects reference
                                          // alive until we're ready to
                                          // write out linked object
@@ -46,7 +49,8 @@ static SKIP_SECTIONS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
 // -------------- LoadableObject Impl -------------------
 #[allow(dead_code)]
 impl LoadableObject {
-    const HEADER_SIZE: u64 = size_of::<elf::header::ElfHeader>() as u64 + 54;
+    const HEADER_SIZE: u64 =
+        size_of::<elf::header::ElfHeader>() as u64 + 6 * size_of::<ElfProgramHeader>() as u64;
 
     pub(crate) fn empty() -> Self {
         LoadableObject {
@@ -56,6 +60,7 @@ impl LoadableObject {
             symbol_table: IndexMap::new(),
             undefined_symbols: HashSet::new(),
             location_counter: 0,
+            entry: None,
             objects: Vec::new(),
         }
     }
@@ -73,6 +78,7 @@ impl LoadableObject {
         input_object: Rc<RelocatableObject>,
     ) -> Result<(), LoadableObjectError> {
         self.objects.push(input_object.clone());
+        log::debug!("Adding input object {}", input_object.name);
         for section in input_object.inner.borrow_mut().sections.iter() {
             if !SKIP_SECTIONS.contains(section.name().as_str()) {
                 self.input_sections.push(section.clone())
@@ -305,26 +311,39 @@ impl LoadableObject {
             return Err(LoadableObjectError::NoSegments);
         }
 
+        log::debug!("Processing section definition {:?}", definition);
         let mut matches = Vec::new();
         for rule in definition.rules {
             let InputRule::MergeSections(pattern) = rule;
+            log::debug!("Looking for sections matching pattern {}", pattern);
             for section in &self.input_sections {
-                // TODO: support explicit wildcards
-                if section.name().starts_with(&pattern) {
+                // TODO: support wildcards
+                if section.name() == pattern {
+                    log::debug!(
+                        "Adding input section {} ({:p}) to output section {}",
+                        section.name(),
+                        &*section,
+                        definition.name
+                    );
                     matches.push(section.clone());
                 }
             }
         }
-        let merged =
-            OutputSection::from_sections(definition.name.clone(), self.location_counter, matches)?;
 
         // Add this section to last defined segment
         let last_segment = self.segments.len() - 1;
-        self.segments
-            .get_index_mut(last_segment)
-            .unwrap()
-            .1
-            .add_section(&merged);
+        let segment = self.segments.get_index_mut(last_segment).unwrap().1;
+
+        // TODO: improve design around, consider using global arena for context
+
+        let merged = OutputSection::from_sections(
+            definition.name.clone(),
+            self.location_counter,
+            segment.name().into(),
+            matches,
+        )?;
+
+        segment.add_section(&merged);
 
         self.location_counter += merged.size();
         self.output_sections.push(merged);
@@ -336,6 +355,9 @@ impl LoadableObject {
         for step in script.steps {
             log::debug!("Executing build step: {:?}", step);
             match step {
+                BuildStep::SetEntry(entry) => {
+                    self.entry.replace(entry);
+                }
                 BuildStep::DefineSymbol(name, expr) => {
                     let symbol = self.link_time_symbol(name.clone(), expr);
                     self.symbol_table.insert(name, Rc::new(symbol));
@@ -381,13 +403,102 @@ impl LoadableObject {
     }
 
     pub(crate) fn write_object(&mut self, path: PathBuf) -> Result<(), LoadableObjectError> {
-        let mut buf = BufWriter::new(File::create(path)?);
-        buf.write_all(
+        let mut file = BufWriter::new(File::create(path)?);
+        let entry_ident = self
+            .entry
+            .as_ref()
+            .ok_or(LoadableObjectError::EntryNotSet)?;
+
+        let entry_symbol = self
+            .symbol_table
+            .get(entry_ident)
+            .ok_or_else(|| LoadableObjectError::EntryUndefined(entry_ident.clone()))?;
+        if !entry_symbol.is_defined() {
+            return Err(LoadableObjectError::EntryUndefined(entry_ident.clone()));
+        }
+        log::debug!("entry symbol is at 0x{:08X}", entry_symbol.value());
+
+        file.write_all(
             &FileHeaderBuilder::new()
-                .entry(0x40000)
-                .prog_headers_len(2)
+                .entry(entry_symbol.value())
+                .prog_headers_len(self.segments.iter().filter(|(_, s)| s.size() > 0).count())
                 .build(Endianness::Little),
         )?;
+
+        let offset_counter =
+            size_of::<ElfHeader>() + size_of::<ElfProgramHeader>() * self.segments.len();
+        let mut offset_counter = offset_counter as u64;
+
+        // TODO: this is temporary prototype workaround
+        // need better design
+        let mut output_sections: IndexMap<u64, Vec<&OutputSection>> = IndexMap::new();
+
+        for segment in self.segments.values() {
+            if segment.size() == 0 {
+                continue;
+            }
+
+            let page_offset = segment.start() & (ElfProgramHeader::ALIGN - 1);
+            offset_counter = utils::align_up(offset_counter, ElfProgramHeader::ALIGN) | page_offset;
+
+            log::debug!(
+                "Inserting segment name '{}' offset {}",
+                segment.name(),
+                offset_counter
+            );
+
+            let ph = ProgramHeaderBuilder::new()
+                .addr(segment.start())
+                .flags(segment.flags())
+                .offset(offset_counter)
+                .mem_size(segment.size())
+                .file_size(segment.size())
+                .build(Endianness::Little);
+
+            let sections = output_sections.entry(offset_counter).or_default();
+            for section in &self.output_sections {
+                if section.segment == segment.name() {
+                    log::debug!(
+                        "inserting section {} in segment {}",
+                        section.name(),
+                        segment.name()
+                    );
+                    sections.push(&section);
+                    continue;
+                }
+            }
+
+            offset_counter += segment.size();
+            file.write_all(&ph)?;
+        }
+
+        for (offset, sections) in output_sections {
+            file.seek(SeekFrom::Start(offset))?;
+            for output_section in sections {
+                for input_section in &output_section.inner_sections {
+                    let obj = input_section
+                        .source()
+                        .upgrade()
+                        .ok_or(LoadableObjectError::NoSource)?;
+
+                    let mut obj = obj.inner.borrow_mut();
+                    let reader = obj.reader.as_mut().ok_or(LoadableObjectError::NoSource)?;
+
+                    reader.seek(SeekFrom::Start(input_section.file_offset()))?;
+                    log::debug!(
+                        "about to write at position: 0x{:08X}",
+                        file.stream_position()?
+                    );
+                    let mut section_content = reader.take(input_section.size());
+                    let n = io::copy(&mut section_content, &mut file)?;
+                    file.flush()?;
+                    if n < input_section.size() {
+                        return Err(LoadableObjectError::SectionSizeDiscrapency);
+                    }
+                    log::debug!("wrote {} bytes from section {}", n, input_section.name());
+                }
+            }
+        }
 
         Ok(())
     }

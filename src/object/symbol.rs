@@ -183,11 +183,8 @@ impl Symbol {
         let section_start = section.start();
 
         log::debug!(
-            "resolved symbol `{}`; its original owner section {:p} starts at {}, old value is {}, new value is {}",
+            "resolved symbol `{}`'s value to {:08X}",
             inner.name,
-            *section,
-            section_start,
-            inner.value,
             inner.value + section_start
         );
         inner.value += section_start;

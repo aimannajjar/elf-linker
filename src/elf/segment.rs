@@ -10,7 +10,7 @@ pub(crate) struct ElfProgramHeader {
     pub(crate) p_align: [u8; 8],  /* Alignment of segment */
 }
 
-
 impl ElfProgramHeader {
     pub(crate) const PT_LOAD: u32 = 0x1;
+    pub(crate) const ALIGN: u64 = 0x1000;
 }

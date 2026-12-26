@@ -123,7 +123,7 @@ impl<'a> Parser<'a> {
         let entry = expect_identifier!(self).slice;
         expect_token!(self, TokenType::RightParen, ')');
         log::trace!("parsed entry: '{}'", entry);
-        self.script.entry.replace(entry.to_string());
+        self.script.steps.push(BuildStep::SetEntry(entry.into()));
         Ok(())
     }
 

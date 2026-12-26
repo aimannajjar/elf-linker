@@ -51,6 +51,7 @@ impl FileHeaderBuilder {
             Endianness::Little => ElfHeader::ELFDATA2LSB,
             Endianness::Big => ElfHeader::ELFDATA2MSB,
         };
+        bytes[ElfHeader::EI_VERSION] = 1;
         bytes[ElfHeader::EI_OSABI] = ElfHeader::ELFOSABI_SYSV;
         bytes[ElfHeader::EI_ABIVERSION] = 0;
         bytes[ElfHeader::EI_PAD..ElfHeader::EI_NIDENT]
@@ -93,38 +94,36 @@ pub(crate) struct ProgramHeaderBuilder {
 }
 
 impl ProgramHeaderBuilder {
-    const ALIGN: u64 = 0x100;
-
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    fn flags(mut self, flags: SegmentFlags) -> Self {
+    pub(crate) fn flags(mut self, flags: SegmentFlags) -> Self {
         self.flags = flags.into();
         self
     }
 
-    fn offset(mut self, offset: u64) -> Self {
+    pub(crate) fn offset(mut self, offset: u64) -> Self {
         self.offset = offset;
         self
     }
 
-    fn addr(mut self, addr: u64) -> Self {
+    pub(crate) fn addr(mut self, addr: u64) -> Self {
         self.addr = addr;
         self
     }
 
-    fn file_size(mut self, file_size: u64) -> Self {
+    pub(crate) fn file_size(mut self, file_size: u64) -> Self {
         self.file_size = file_size;
         self
     }
 
-    fn mem_size(mut self, mem_size: u64) -> Self {
+    pub(crate) fn mem_size(mut self, mem_size: u64) -> Self {
         self.mem_size = mem_size;
         self
     }
 
-    fn build(self, endian: Endianness) -> [u8; size_of::<ElfProgramHeader>()] {
+    pub(crate) fn build(self, endian: Endianness) -> [u8; size_of::<ElfProgramHeader>()] {
         let mut bytes = [0u8; size_of::<ElfProgramHeader>()];
         write_int!(&mut bytes[..4], ElfProgramHeader::PT_LOAD, endian);
         write_int!(&mut bytes[4..8], self.flags, endian);
@@ -132,7 +131,7 @@ impl ProgramHeaderBuilder {
         write_int!(&mut bytes[16..24], self.addr, endian);
         write_int!(&mut bytes[32..40], self.file_size, endian);
         write_int!(&mut bytes[40..48], self.mem_size, endian);
-        write_int!(&mut bytes[48..56], Self::ALIGN, endian);
+        write_int!(&mut bytes[48..56], ElfProgramHeader::ALIGN, endian);
         bytes
     }
 }

@@ -6,9 +6,9 @@ use crate::object::section::OutputSection;
 pub(crate) struct Segment {
     name: String,
     start: u64,
-    sections: Vec<String>,
     size: u64,
     file_offset: u64,
+    pub(crate) sections: Vec<String>,
 }
 
 pub(crate) struct SegmentBuilder {
@@ -92,7 +92,6 @@ impl Segment {
     pub(crate) fn file_offset(&self) -> u64 {
         self.file_offset
     }
-
 
     // Flags is determined by known segment names
     pub(crate) fn flags(&self) -> SegmentFlags {

@@ -13,7 +13,6 @@ pub(crate) mod token;
 pub(crate) struct Script {
     pub(crate) output_format: Vec<String>,
     pub(crate) output_arch: Option<String>,
-    pub(crate) entry: Option<String>,
     pub(crate) steps: Vec<BuildStep>,
 }
 
@@ -41,6 +40,7 @@ pub(crate) enum Location {
 
 #[derive(Debug)]
 pub(crate) enum BuildStep {
+    SetEntry(String),
     DefineSegment(String, Location),
     DefineSymbol(String, Expression),
     DefineSection(SectionDefinition),

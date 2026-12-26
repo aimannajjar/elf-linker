@@ -54,6 +54,7 @@ pub enum SectionType {
 #[derive(Debug)]
 pub(crate) struct OutputSection {
     section: Section,
+    pub(crate) segment: String,
     pub(crate) inner_sections: Vec<Rc<Section>>,
 }
 
@@ -294,6 +295,7 @@ impl OutputSection {
     pub fn from_sections(
         name: String,
         start: u64,
+        segment: String,
         sections: Vec<Rc<Section>>,
     ) -> Result<OutputSection, MergeError> {
         let mut section_type = None;
@@ -323,6 +325,7 @@ impl OutputSection {
                 .flags(SectionFlags::empty())
                 .section_type(section_type.unwrap_or(SectionType::Uninitialized))
                 .build(),
+            segment,
             inner_sections: sections,
         })
     }
