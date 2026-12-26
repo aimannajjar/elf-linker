@@ -91,7 +91,7 @@ impl LoadableObject {
             let mut copied = symbol.clone();
 
             // Handle duplicates
-            if let Some(prev) = self.symbol_table.get(&symbol.name()) {
+            if !symbol.is_section_name() && let Some(prev) = self.symbol_table.get(&symbol.name()) {
                 copied = Self::resolve_duplicates(prev.clone(), symbol.clone())?;
             }
 
@@ -147,7 +147,10 @@ impl LoadableObject {
                 sym.resolve_value()
                     .map_err(|e| LoadableObjectError::SymbolResolveError(e))?;
             } else {
-                log::debug!("won't resolve '{}' as it is still undefined", sym.name());
+                log::debug!(
+                    "won't resolve '{}' as it is either undefined or represents a section name",
+                    sym.name()
+                );
             }
         }
 
@@ -159,6 +162,8 @@ impl LoadableObject {
         second: Rc<Symbol>,
     ) -> Result<Rc<Symbol>, LoadableObjectError> {
         type ResolutionFn = fn(Rc<Symbol>, Rc<Symbol>) -> Result<Rc<Symbol>, LoadableObjectError>;
+        log::debug!("resolving duplicate symbols {} and {}", first.is_section_name(), second.is_section_name());
+
         static VTABLE: LazyLock<HashMap<SymbolDefFlags, ResolutionFn>> = LazyLock::new(|| {
             let mut map = HashMap::new();
 
@@ -399,6 +404,12 @@ impl LoadableObject {
                 }
             };
         }
+        Ok(())
+    }
+
+
+    pub(crate) fn apply_relocations(&mut self) -> Result<(), LoadableObjectError> {
+
         Ok(())
     }
 

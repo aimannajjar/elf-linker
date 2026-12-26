@@ -155,6 +155,11 @@ impl Symbol {
         self.flags().contains(SymbolDefFlags::DEFINED)
     }
 
+
+    pub(crate) fn is_section_name(&self) -> bool {
+        self.symbol_type() == SymbolType::Section
+    }
+
     // Typically names are populated by the parser
     // but in ELF, some symbols (like Section symbols) have empty names
     // and must be resolved by looking at different string tables.

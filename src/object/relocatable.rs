@@ -1,10 +1,11 @@
 use std::cell::RefCell;
-use std::io::BufReader;
+use std::io::{BufReader, Seek, SeekFrom};
 use std::{fmt::Display, fs::File, path::Path, rc::Rc};
 
 pub(crate) use super::relocation::Relocation;
 pub(crate) use super::section::{Section, SectionType};
 pub(crate) use super::symbol::Symbol;
+use crate::elf::relocation::ElfRel;
 use crate::object::error::RelocatableObjectError;
 use crate::object::parser::ElfObjectParser;
 use crate::object::symbol::SymbolType;
@@ -56,6 +57,8 @@ impl RelocatableObject {
         let mut inner = obj.inner.borrow_mut();
         let mut symtab_section = None;
         let mut strtab_section = None;
+        let mut rel_sections = Vec::new();
+        let mut rela_sections = Vec::new();
         for i in 0..header.section_count {
             let section = Rc::new(parser.read_section(i as u16)?);
 
@@ -64,6 +67,10 @@ impl RelocatableObject {
                 symtab_section = Some(section.clone())
             } else if section.section_type() == SectionType::SymbolStringTable {
                 strtab_section = Some(section.clone())
+            } else if section.section_type() == SectionType::Relocation {
+                rel_sections.push(section.clone());
+            } else if section.section_type() == SectionType::RelocationWithAddend {
+                rela_sections.push(section.clone());
             }
             section.set_source(Rc::downgrade(&obj));
             inner.sections.push(section);
@@ -95,6 +102,13 @@ impl RelocatableObject {
 
             inner.symbols.push(Rc::new(symbol));
             i += 1;
+        }
+
+        // parse relocation tables
+        for rel_tbl in rel_sections {
+            while let Some(rel) = parser.read_relocation()? {
+                println!("READ RELOCATION: {:?}", rel);
+            }
         }
 
         // TODO: need to refactor into cleaner designer

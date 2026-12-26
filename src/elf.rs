@@ -9,3 +9,4 @@ pub(crate) mod section;
 pub(crate) mod segment;
 pub(crate) mod string_table;
 pub(crate) mod symbol;
+pub(crate) mod relocation;

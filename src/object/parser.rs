@@ -9,13 +9,15 @@ use std::{
 
 use crate::{
     elf::{
-        header::ElfHeader,
-        section::ElfSectionHeader,
-        string_table::ElfStringTable,
-        symbol::{ElfSymbol, ElfSymbolTable},
-    }, object::{
-        error::RelocatableObjectError, relocation::{Relocation, RelocationType}, section::{Section, SectionType}, symbol::{Symbol, SymbolCell, SymbolDefFlags, SymbolType},
-    }, utils::Endianness,
+        header::ElfHeader, relocation::ElfRel, section::ElfSectionHeader, string_table::ElfStringTable, symbol::{ElfSymbol, ElfSymbolTable}
+    },
+    object::{
+        error::RelocatableObjectError,
+        relocation::{Relocation, RelocationType},
+        section::{Section, SectionType},
+        symbol::{Symbol, SymbolCell, SymbolDefFlags, SymbolType},
+    },
+    utils::Endianness,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -113,43 +115,11 @@ impl<'a> ElfObjectParser<'a> {
         Ok(section)
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn read_relocation(&mut self) -> Result<Relocation, RelocatableObjectError> {
-        let mut line = String::new();
-        self.reader.read_line(&mut line)?;
+    pub(crate) fn read_relocation(&mut self) -> Result<Option<Relocation>, RelocatableObjectError> {
+        let rel = ElfRel::from_reader(self.reader, self.header.unwrap().endianness);
 
-        let mut splits = line.split_whitespace();
-        let location = splits
-            .next()
-            .ok_or(RelocatableObjectError::InvalidRelocation)?
-            .trim();
-        let location: usize = usize::from_str_radix(location, 16)?;
+        todo!()
 
-        let section_no: usize = splits
-            .next()
-            .ok_or(RelocatableObjectError::InvalidRelocation)?
-            .trim()
-            .parse()?;
-
-        let reference_no: usize = splits
-            .next()
-            .ok_or(RelocatableObjectError::InvalidRelocation)?
-            .trim()
-            .parse()?;
-
-        let relocation_type = splits
-            .next()
-            .ok_or(RelocatableObjectError::InvalidRelocation)?;
-        let relocation_type = RelocationType::from_str(relocation_type)?;
-
-        Ok(Relocation {
-            location,
-            section_no,
-            section: None,
-            reference_no,
-            reference: None,
-            relocation_type,
-        })
     }
 
     pub(crate) fn load_symbol_table(
