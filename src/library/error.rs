@@ -1,11 +1,14 @@
 use std::{io, str::Utf8Error};
 
-use crate::{object::error::RelocatableObjectError, utils::ParseError};
+use crate::{archive::ArchiveError, object::error::RelocatableObjectError, utils::ParseError};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LibraryError {
     #[error("error while opening file: {}", .0)]
     IOError(#[from] io::Error),
+
+    #[error("archive error")]
+    ArchiveError(#[from] ArchiveError),
 
     #[error("invalid magic header")]
     InvalidMagicHeader,

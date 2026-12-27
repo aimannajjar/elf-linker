@@ -1,3 +1,4 @@
+mod archive;
 mod elf;
 pub mod library;
 pub mod object;

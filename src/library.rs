@@ -58,9 +58,9 @@ impl Library {
 
 impl fmt::Display for Library {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "SYMBOL INDEX (name: [offsets,])\n")?;
+        write!(f, "SYMBOL INDEX (name, objects count):\n")?;
         for (name, offsets) in &self.symbol_index {
-            write!(f, "{:8}\t{:?}\n", name, offsets)?;
+            write!(f, "{:8}\t{}\n", name, offsets.len())?;
         }
         Ok(())
     }
@@ -69,10 +69,10 @@ impl fmt::Display for Library {
 // ------------------ OpenLibraryFile Impl ---------------
 impl OpenLibraryFile {
     pub(crate) fn parse(mut self) -> Result<Library, LibraryError> {
-        let mut parser = LibraryParser::from_buffer(&mut self.reader);
+        let mut parser = LibraryParser::from_reader(&mut self.reader);
 
         parser.read_header()?;
-        let symbol_index = parser.read_symbol_index()?;
+        let symbol_index = parser.read_archive_map()?;
 
         Ok(Library {
             symbol_index,

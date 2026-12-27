@@ -14,7 +14,7 @@ fn main() -> Result<()> {
         // .add_object(PathBuf::from("/nix/store/fiqpc99pyrc1g89rpw38yraxgqzysvdp-musl-1.2.6/lib/Scrt1.o"))
         // .add_object(PathBuf::from("./example/test1.o"))
         // .add_object(PathBuf::from("./example/test2.o"))
-        // .add_library(PathBuf::from("libexample"))
+        .add_library(PathBuf::from("/nix/store/f6nq127mf54hzm9216w047mbd5a134sp-musl-static-x86_64-unknown-linux-musl-1.2.6/lib/libc.a"))
         .link()?;
     Ok(())
 }

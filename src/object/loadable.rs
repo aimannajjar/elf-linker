@@ -514,18 +514,26 @@ impl LoadableObject {
                                 .as_ref()
                                 .ok_or(LoadableObjectError::SymbolUnresolved)?;
 
+                            log::debug!(
+                                "applying patch: SYM VALUE {:08X}; ADDEND: {}; OFFSET: {:08X}",
+                                sym.value(),
+                                rel.addend,
+                                rel.offset
+                            );
+
+                            let p = (input_section.address() + rel.offset) as i64;
+                            let a = rel.addend;
+                            let s = sym.value() as i64;
+
                             match rel.relocation_type {
                                 RelocationType::Relative32 => {
-                                    log::trace!(
-                                        "applying patch: SYM VALUE {:08X}; ADDEND: {}; OFFSET: {:08X}",
-                                        sym.value(),
-                                        rel.addend,
-                                        rel.offset
-                                    );
-
-                                    let pc = input_section.address() + rel.offset;
-                                    let patch = sym.value() as i64 + rel.addend
-                                        - pc as i64;
+                                    let patch = s + a - p;
+                                    let patch = patch as u32;
+                                    section_content[rel.offset as usize..rel.offset as usize + 4]
+                                        .copy_from_slice(&patch.to_le_bytes());
+                                }
+                                RelocationType::Direct64 => {
+                                    let patch = s + a;
                                     let patch = patch as u32;
                                     section_content[rel.offset as usize..rel.offset as usize + 4]
                                         .copy_from_slice(&patch.to_le_bytes());
