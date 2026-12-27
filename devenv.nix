@@ -4,8 +4,10 @@
 }:
 
 {
-  packages = [ pkgs.gnumake pkgs.musl ];
-  stdenv = pkgs.pkgsStatic.stdenv;
+  packages = [
+    pkgs.gnumake
+    pkgs.llvm
+  ];
 
   languages.c.enable = true;
   languages.rust = {
