@@ -1,12 +1,13 @@
 use std::{fmt, rc::Rc};
 
-use crate::object::{section::Section, symbol::Symbol};
+use crate::object::{section::InputSection, symbol::Symbol};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum RelocationType {
     None,
     Direct64,
     Relative32,
+    ProcedureRelatve32,
 }
 
 #[derive(Debug)]
@@ -15,7 +16,7 @@ pub(crate) struct Relocation {
     pub offset: u64,
     pub addend: i64,
     pub section_no: u16,
-    pub section: Option<Rc<Section>>,
+    pub section: Option<Rc<InputSection>>,
     pub symbol_no: u64,
     pub symbol: Option<Rc<Symbol>>,
     pub relocation_type: RelocationType,

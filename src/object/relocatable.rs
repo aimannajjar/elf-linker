@@ -1,11 +1,11 @@
 use std::cell::RefCell;
-use std::io::BufReader;
+use std::io::{BufReader, Seek, SeekFrom};
 use std::{fmt::Display, fs::File, path::Path, rc::Rc};
 
 use indexmap::IndexMap;
 
 pub(crate) use super::relocation::Relocation;
-pub(crate) use super::section::{Section, SectionType};
+pub(crate) use super::section::{InputSection, SectionType};
 pub(crate) use super::symbol::Symbol;
 use crate::object::error::RelocatableObjectError;
 use crate::object::parser::ElfObjectParser;
@@ -23,7 +23,7 @@ pub(crate) struct RelocatableObject {
 #[derive(Debug, Default)]
 pub(crate) struct RelocatableObjectInner {
     pub(crate) reader: Option<BufReader<File>>,
-    pub(crate) sections: Vec<Rc<Section>>,
+    pub(crate) sections: Vec<Rc<InputSection>>,
     pub(crate) symbols: Vec<Rc<Symbol>>,
     pub(crate) relocations: IndexMap<u16, Vec<Relocation>>, /* maps sectio_no to its relocations */
 }
@@ -37,24 +37,30 @@ impl RelocatableObject {
     }
 
     pub fn from_path(filename: &Path) -> Result<Rc<Self>, RelocatableObjectError> {
-        Self::parse(filename, BufReader::new(File::open(filename)?))
+        Self::parse(
+            filename.to_string_lossy().into(),
+            BufReader::new(File::open(filename)?),
+        )
     }
 
-    pub fn from_buffer_offset(
-        _reader: &mut BufReader<File>,
-        _offset: u64,
+    pub fn from_offset(
+        objname: String,
+        mut reader: BufReader<File>,
+        offset: u64,
     ) -> Result<Rc<Self>, RelocatableObjectError> {
+        reader.seek(SeekFrom::Start(offset))?;
         todo!()
+        // Self::parse(objname, reader)
     }
 
     fn parse(
-        filename: &Path,
+        objname: String,
         mut reader: BufReader<File>,
     ) -> Result<Rc<RelocatableObject>, RelocatableObjectError> {
         let mut parser = ElfObjectParser::new(&mut reader);
         let header = parser.read_headers()?;
 
-        let obj = Rc::new(RelocatableObject::empty(filename.to_string_lossy().into()));
+        let obj = Rc::new(RelocatableObject::empty(objname));
         let mut inner = obj.inner.borrow_mut();
         let mut symtab_section = None;
         let mut strtab_section = None;
@@ -139,7 +145,7 @@ impl Display for RelocatableObject {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "RELOCATABLE OBJECT [{:p}]\n", self)?;
         write!(f, "\n{:^80}\n", "SECTIONS\n")?;
-        write!(f, "{}\n", Section::display_header())?;
+        write!(f, "{}\n", InputSection::display_header())?;
         for s in self.inner.borrow().sections.iter() {
             write!(f, "{}\n", *s)?;
         }

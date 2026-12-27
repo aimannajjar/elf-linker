@@ -4,6 +4,7 @@ pub mod library;
 pub mod object;
 pub(crate) mod script;
 mod utils;
+mod context;
 
 use std::fs::File;
 use std::io::{self, Read};

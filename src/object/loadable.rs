@@ -13,7 +13,7 @@ use crate::library::Library;
 use crate::object::RelocatableObject;
 use crate::object::error::LoadableObjectError;
 use crate::object::relocation::RelocationType;
-use crate::object::section::{OutputSection, Section};
+use crate::object::section::{OutputSection, InputSection};
 use crate::object::segment::Segment;
 use crate::object::serializer::{FileHeaderBuilder, ProgramHeaderBuilder};
 use crate::object::symbol::{Symbol, SymbolCell, SymbolDefFlags, SymbolType};
@@ -28,7 +28,7 @@ pub struct LoadableObject {
     // At a given point you can only have either section table or merge
     // typically during linkage you build up the section table
     // and once that is done, you merged them into merged section table
-    pub(crate) input_sections: Vec<Rc<Section>>,
+    pub(crate) input_sections: Vec<Rc<InputSection>>,
     pub(crate) output_sections: Vec<OutputSection>,
     pub(crate) segments: IndexMap<String, Segment>,
 
@@ -70,7 +70,7 @@ impl LoadableObject {
 
     pub(crate) fn add_input_section(
         &mut self,
-        input_section: Rc<Section>,
+        input_section: Rc<InputSection>,
     ) -> Result<(), LoadableObjectError> {
         self.input_sections.push(input_section);
         Ok(())
@@ -563,7 +563,7 @@ impl std::fmt::Display for LoadableObject {
 
         write!(f, "\n* Input Sections:\n")?;
 
-        write!(f, "{}\n", Section::display_header())?;
+        write!(f, "{}\n", InputSection::display_header())?;
 
         for section in &self.input_sections {
             write!(f, "{}\n", section)?;

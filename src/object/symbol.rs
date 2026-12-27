@@ -5,7 +5,7 @@ use std::{
     rc::Rc,
 };
 
-use crate::object::section::Section;
+use crate::object::section::InputSection;
 
 /// Symbol is thin wrapper around SymbolCell
 /// SymbolCell is interior mutable type but Symbol's API abstracts borrow checking
@@ -23,7 +23,7 @@ pub(crate) struct SymbolCell {
     pub size: u64,
     pub section_index: usize,
     pub symbol_type: SymbolType,
-    pub section: Option<Rc<Section>>,
+    pub section: Option<Rc<InputSection>>,
     pub flags: SymbolDefFlags,
 }
 
@@ -123,7 +123,7 @@ impl Symbol {
         self.inner.borrow().section_index
     }
 
-    pub(crate) fn section(&self) -> Option<Rc<Section>> {
+    pub(crate) fn section(&self) -> Option<Rc<InputSection>> {
         self.inner.borrow().section.clone()
     }
 
@@ -173,7 +173,7 @@ impl Symbol {
         self.inner.borrow_mut().value = value;
     }
 
-    pub(crate) fn set_section(&self, section: Rc<Section>) {
+    pub(crate) fn set_section(&self, section: Rc<InputSection>) {
         self.inner.borrow_mut().section.replace(section);
     }
 

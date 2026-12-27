@@ -8,15 +8,15 @@ use std::{
 
 use crate::object::RelocatableObject;
 
-#[derive(Debug)]
-pub struct Section {
-    pub(crate) section_no: u16,
-    inner: RefCell<SectionCell>,
+#[derive(Hash, Debug)]
+pub(crate) struct InputSectionId {
+    input_object: InputObjectId,
+    section_index: u16,
 }
 
 #[derive(Debug)]
-#[allow(dead_code)]
-pub struct SectionCell {
+pub(crate) struct InputSection {
+    pub(crate) section_no: u16,
     pub(crate) name: String,
     pub(crate) size: u64,
     pub(crate) start: u64,
@@ -57,14 +57,14 @@ pub enum SectionType {
 #[allow(dead_code)]
 #[derive(Debug)]
 pub(crate) struct OutputSection {
-    section: Section,
+    section: InputSection,
     pub(crate) segment: String,
-    pub(crate) inner_sections: Vec<Rc<Section>>,
+    pub(crate) inner_sections: Vec<Rc<InputSection>>,
 }
 
 impl SectionBuilder {
-    pub(crate) fn build(self) -> Section {
-        Section {
+    pub(crate) fn build(self) -> InputSection {
+        InputSection {
             section_no: self.section_no,
             inner: RefCell::new(SectionCell {
                 name: self.name,
@@ -117,7 +117,7 @@ impl SectionBuilder {
 }
 
 #[allow(dead_code)]
-impl Section {
+impl InputSection {
     pub(crate) fn empty(section_no: u16, name: &str, section_type: SectionType) -> SectionBuilder {
         SectionBuilder {
             name: name.into(),
@@ -193,7 +193,7 @@ impl Section {
     }
 }
 
-impl Display for Section {
+impl Display for InputSection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut source = String::new();
         if let Some(parent) = self.source().upgrade() {
@@ -311,7 +311,7 @@ impl OutputSection {
         name: String,
         start: u64,
         segment: String,
-        sections: Vec<Rc<Section>>,
+        sections: Vec<Rc<InputSection>>,
     ) -> Result<OutputSection, MergeError> {
         let mut section_type = None;
         let mut counter = 0;
@@ -334,7 +334,7 @@ impl OutputSection {
         }
 
         Ok(OutputSection {
-            section: Section::empty(0, &name, SectionType::Program)
+            section: InputSection::empty(0, &name, SectionType::Program)
                 .start(start)
                 .size(counter)
                 .flags(SectionFlags::empty())
