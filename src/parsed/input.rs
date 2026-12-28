@@ -6,16 +6,16 @@ use indexmap::IndexMap;
 pub(crate) use super::relocation::ParsedRelocation;
 pub(crate) use super::section::{ParsedInputSection, SectionType};
 pub(crate) use super::symbol::ParsedSymbol;
-use crate::object::error::ParseObjectError;
-use crate::object::parser::ElfObjectParser;
-use crate::object::symbol::SymbolType;
+use crate::parsed::error::ParseObjectError;
+use crate::parsed::parser::ElfObjectParser;
+use crate::parsed::symbol::SymbolType;
 
 #[allow(dead_code)]
 #[derive(Debug, Default)]
 pub(crate) struct ParsedInputObject {
     pub(crate) sections: Vec<ParsedInputSection>,
     pub(crate) symbols: Vec<ParsedSymbol>,
-    pub(crate) relocations: IndexMap<u16, Vec<ParsedRelocation>>, /* maps section_no to its relocations */
+    pub(crate) relocations: Vec<ParsedRelocation>,
 }
 
 // -------------- RelocatableObjectFile Impl -------------------
@@ -37,12 +37,13 @@ impl ParsedInputObject {
         for i in 0..header.section_count {
             let section = parser.read_section(i as u16)?;
             if section.section_type == SectionType::SymbolTable {
-                symtab_section = Some(section.section_no);
+                symtab_section = Some(section.index);
             } else if section.section_type == SectionType::SymbolStringTable {
-                strtab_section = Some(section.section_no)
+                strtab_section = Some(section.index)
             } else if section.section_type == SectionType::RelocationWithAddend {
-                rela_sections.push(section.section_no);
+                rela_sections.push(section.index);
             }
+
             sections.push(section);
         }
 
@@ -60,7 +61,7 @@ impl ParsedInputObject {
         {
             // resolve section index into Section
             if !symbol.in_special_section() {
-                let section = sections.get(symbol.section_index).ok_or_else(|| {
+                let section = sections.get(symbol.section_index as usize).ok_or_else(|| {
                     ParseObjectError::SymbolSectionResolveError(
                         symbol.name.clone(),
                         symbol.section_index,
@@ -77,11 +78,9 @@ impl ParsedInputObject {
         }
 
         // parse relocation tables
-        let mut relocations: IndexMap<u16, Vec<ParsedRelocation>> = IndexMap::new();
+        let mut relocations = Vec::new();
         for rel_tbl in rela_sections {
-            for rel in parser.read_relocation_table(&sections[rel_tbl as usize])? {
-                relocations.entry(rel.section_no).or_default().push(rel);
-            }
+            relocations.extend(parser.read_relocation_table(&sections[rel_tbl as usize])?);
         }
 
         Ok(ParsedInputObject {

@@ -5,7 +5,7 @@ use crate::{
         header::ElfHeaderError, relocation::ElfRelaError, section::ElfSectionError, string_table::ElfStringTableError, symbol::ElfSymbolError
     },
     library::error::LibraryError,
-    object::{
+    parsed::{
         section::{MergeError, SectionFlagsError},
         segment::SegmentError,
         symbol::{SymbolDefFlags, SymbolError},
@@ -101,7 +101,7 @@ pub enum ParseObjectError {
     ElfSymbolTableError(#[from] ElfSymbolError),
 
     #[error("Symbol '{}': could not resolve its section index: {}", .0, .1)]
-    SymbolSectionResolveError(String, usize),
+    SymbolSectionResolveError(String, u16),
 
     #[error("Relocation with offset '{:08X}': could not resolve its section index: {}", .0, .1)]
     RelocationSectionResolveError(u64, u16),

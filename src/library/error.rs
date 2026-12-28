@@ -1,6 +1,6 @@
 use std::{io, str::Utf8Error};
 
-use crate::{archive::ArchiveError, object::error::ParseObjectError, utils::ParseError};
+use crate::{archive::ArchiveError, parsed::error::ParseObjectError, utils::ParseError};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LibraryError {

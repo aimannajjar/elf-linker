@@ -2,7 +2,7 @@ mod archive;
 mod context;
 mod elf;
 pub mod library;
-pub mod object;
+pub(crate) mod parsed;
 pub(crate) mod script;
 mod utils;
 
@@ -13,8 +13,8 @@ use std::path::PathBuf;
 use anyhow::Result;
 
 use crate::context::LinkContext;
-use crate::object::ParsedInputObject;
-use crate::object::error::ParseObjectError;
+use crate::parsed::ParsedInputObject;
+use crate::parsed::error::ParseObjectError;
 use crate::utils::Endianness;
 
 /// Linker holds linking configuration and implements linking interface
@@ -63,6 +63,7 @@ impl Linker {
                 let mut reader = BufReader::new(File::open(path)?);
                 let obj =
                     ParsedInputObject::from_reader(path.to_string_lossy().into(), &mut reader)?;
+
                 Ok::<_, LinkerError>(self.context.add_input_object(obj, reader))
             })
             .collect::<Result<Vec<_>, _>>()?;

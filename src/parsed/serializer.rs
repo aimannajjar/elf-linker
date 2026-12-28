@@ -2,7 +2,7 @@
 
 use crate::{
     elf::{header::ElfHeader, section::ElfSectionHeaderEntry, segment::ElfProgramHeader},
-    object::segment::SegmentFlags,
+    parsed::segment::SegmentFlags,
     utils::Endianness,
 };
 

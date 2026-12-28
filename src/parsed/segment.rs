@@ -1,6 +1,6 @@
 use std::{fmt, ops::BitOr};
 
-use crate::object::section::OutputSection;
+use crate::parsed::section::OutputSection;
 
 #[allow(dead_code)]
 pub(crate) struct Segment {

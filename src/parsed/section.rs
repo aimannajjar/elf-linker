@@ -1,14 +1,13 @@
 use std::{
-    cell::RefCell,
     fmt::Display,
     ops::{BitAnd, BitOr, BitOrAssign},
-    rc::{Rc, Weak},
+    rc::Rc,
     str::FromStr,
 };
 
 #[derive(Debug)]
 pub(crate) struct ParsedInputSection {
-    pub(crate) section_no: u16,
+    pub(crate) index: u16,
     pub(crate) name: String,
     pub(crate) size: u64,
     pub(crate) start: u64,
@@ -30,7 +29,7 @@ pub struct SectionBuilder {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SectionType {
+pub(crate) enum SectionType {
     Program,
     Uninitialized,
     SymbolTable,
@@ -56,7 +55,7 @@ pub(crate) struct OutputSection {
 impl SectionBuilder {
     pub(crate) fn build(self) -> ParsedInputSection {
         ParsedInputSection {
-            section_no: self.section_no,
+            index: self.section_no,
             name: self.name,
             section_type: self.section_type,
             size: self.size,
@@ -118,7 +117,6 @@ impl ParsedInputSection {
             flags: SectionFlags::empty(),
         }
     }
-
 
     pub(crate) fn display_header() -> String {
         format!(

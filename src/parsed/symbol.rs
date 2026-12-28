@@ -5,20 +5,20 @@ use std::{
     rc::Rc,
 };
 
-use crate::object::section::ParsedInputSection;
+use crate::parsed::section::ParsedInputSection;
 
 /// Symbol is thin wrapper around SymbolCell
 /// SymbolCell is interior mutable type but Symbol's API abstracts borrow checking
 #[derive(Debug)]
 pub(crate) struct ParsedSymbol {
-    pub name: String,
-    pub value: u64,
-    pub alignment: u64,
-    pub size: u64,
-    pub section_index: usize,
-    pub symbol_type: SymbolType,
-    pub section: Option<Rc<ParsedInputSection>>,
-    pub flags: SymbolDefFlags,
+    pub(crate) index: u32,
+    pub(crate) name: String,
+    pub(crate) value: u64,
+    pub(crate) alignment: u64,
+    pub(crate) size: u64,
+    pub(crate) section_index: u16,
+    pub(crate) symbol_type: SymbolType,
+    pub(crate) flags: SymbolDefFlags,
 }
 
 #[derive(Debug, Hash, Eq, PartialEq)]

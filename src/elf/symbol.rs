@@ -24,9 +24,9 @@ impl ElfSymbolTable {
     pub(crate) fn read_entry(
         &self,
         reader: &mut BufReader<File>,
-        index: u64,
+        index: u32,
     ) -> Result<ElfSymbol, ElfSymbolError> {
-        let sym_offset = self.offset + index * size_of::<ElfSymbolEntry>() as u64;
+        let sym_offset = self.offset + index as u64 * size_of::<ElfSymbolEntry>() as u64;
         reader.seek(SeekFrom::Start(sym_offset))?;
         ElfSymbol::from_reader(reader, self.endianness)
     }

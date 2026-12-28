@@ -15,7 +15,7 @@ use crate::{
         string_table::ElfStringTable,
         symbol::{ElfSymbol, ElfSymbolTable},
     },
-    object::{
+    parsed::{
         error::ParseObjectError,
         input::ParsedSymbol,
         relocation::{ParsedRelocation, RelocationType},
@@ -146,8 +146,8 @@ impl<'a> ElfObjectParser<'a> {
             let rel = ParsedRelocation {
                 offset: rel.offset(),
                 addend: rel.addend(),
-                symbol_no: rel.sym_index() as u64,
-                section_no,
+                symbol_index: rel.sym_index(),
+                section_index: section_no,
                 relocation_type: match rel_type {
                     ElfRela::R_X86_64_NONE => RelocationType::None,
                     ElfRela::R_X86_64_64 => RelocationType::Direct64,
@@ -183,14 +183,14 @@ impl<'a> ElfObjectParser<'a> {
         &mut self,
         symbol_table_sction: &ParsedInputSection,
         string_table_sction: &ParsedInputSection,
-        index: u64,
+        index: u32,
     ) -> Result<Option<ParsedSymbol>, ParseObjectError> {
         // if index exceeds symbol count, return None, it's not an error
         // because this API doesn't expose symbol count to caller and they rely on
         // this mechaism (encountering None) to stop reading
         // load symbol table if not already loaded
         let count = symbol_table_sction.size / ElfSymbolTable::entry_size();
-        if index + 1 > count as u64 {
+        if index + 1 > count as u32 {
             return Ok(None);
         }
 
@@ -231,9 +231,10 @@ impl<'a> ElfObjectParser<'a> {
             }
         };
 
-        let section_index = symbol.sh_index() as usize;
+        let section_index = symbol.sh_index();
 
         Ok(Some(ParsedSymbol {
+            index,
             name,
             symbol_type,
             value: 0,
@@ -241,7 +242,6 @@ impl<'a> ElfObjectParser<'a> {
             size: 0,
             section_index,
             flags,
-            section: None, // resolve section_no into Section type later
         }))
     }
 

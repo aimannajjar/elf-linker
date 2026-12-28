@@ -2,7 +2,7 @@
 //! it can be used to read in data structures from a BufReader
 //! and will correctly account for endianness. However, it is highly
 //! recommended to validate and parse returned data into a higher-level abstraction,
-//! see [crate::object::parser::ElfObjectParser] as an example of that.
+//! see [crate::parsed::parser::ElfObjectParser] as an example of that.
 
 pub(crate) mod header;
 pub(crate) mod section;

@@ -13,8 +13,8 @@ pub(crate) enum RelocationType {
 pub(crate) struct ParsedRelocation {
     pub offset: u64,
     pub addend: i64,
-    pub section_no: u16,
-    pub symbol_no: u64,
+    pub section_index: u16,
+    pub symbol_index: u32,
     pub relocation_type: RelocationType,
 }
 
