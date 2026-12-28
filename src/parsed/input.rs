@@ -11,8 +11,9 @@ use crate::parsed::parser::ElfObjectParser;
 use crate::parsed::symbol::SymbolType;
 
 #[allow(dead_code)]
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct ParsedInputObject {
+    pub(crate) source: BufReader<File>,
     pub(crate) sections: Vec<ParsedInputSection>,
     pub(crate) symbols: Vec<ParsedSymbol>,
     pub(crate) relocations: Vec<ParsedRelocation>,
@@ -22,10 +23,9 @@ pub(crate) struct ParsedInputObject {
 impl ParsedInputObject {
     /// Given a BufReader, ingest an ELF object and parse it into ParsedInputObject
     pub(crate) fn from_reader(
-        objname: String,
-        reader: &mut BufReader<File>,
+        mut reader: BufReader<File>,
     ) -> Result<ParsedInputObject, ParseObjectError> {
-        let mut parser = ElfObjectParser::new(reader);
+        let mut parser = ElfObjectParser::new(&mut reader);
         let header = parser.read_headers()?;
 
         let mut symtab_section = None;
@@ -83,11 +83,7 @@ impl ParsedInputObject {
             relocations.extend(parser.read_relocation_table(&sections[rel_tbl as usize])?);
         }
 
-        Ok(ParsedInputObject {
-            sections,
-            symbols,
-            relocations,
-        })
+        Ok(ParsedInputObject { source: reader, sections, symbols, relocations })
     }
 }
 

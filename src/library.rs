@@ -29,9 +29,7 @@ pub(crate) struct OpenLibraryFile {
 // --------------- Library Impl ---------------------
 impl Library {
     pub(crate) fn open(name: &Path) -> Result<OpenLibraryFile, LibraryError> {
-        Ok(OpenLibraryFile {
-            reader: BufReader::new(File::open(name)?),
-        })
+        Ok(OpenLibraryFile { reader: BufReader::new(File::open(name)?) })
     }
 
     //

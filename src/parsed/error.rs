@@ -2,12 +2,12 @@ use std::{io, num::ParseIntError};
 
 use crate::{
     elf::{
-        header::ElfHeaderError, relocation::ElfRelaError, section::ElfSectionError, string_table::ElfStringTableError, symbol::ElfSymbolError
+        header::ElfHeaderError, relocation::ElfRelaError, section::ElfSectionError,
+        string_table::ElfStringTableError, symbol::ElfSymbolError,
     },
     library::error::LibraryError,
     parsed::{
         section::{MergeError, SectionFlagsError},
-        segment::SegmentError,
         symbol::{SymbolDefFlags, SymbolError},
     },
     utils::ParseError,
@@ -139,9 +139,6 @@ pub(crate) enum LoadableObjectError {
 
     #[error("Segments can only have literal addresses or location counter")]
     SegmentInvalidLocation,
-
-    #[error("SegmentError")]
-    SegmentError(#[from] SegmentError),
 
     #[error("i/o error while writing object")]
     IOError(#[from] io::Error),

@@ -7,19 +7,7 @@ use crate::{
 };
 
 #[derive(Hash, Eq, PartialEq, Clone, Copy, Debug)]
-pub(crate) struct InputSectionId {
-    input_object: InputObjectId,
-    section_index: u16,
-}
-
-impl InputSectionId {
-    pub(super) fn new(input_object: InputObjectId, section_index: u16) -> Self {
-        InputSectionId {
-            input_object,
-            section_index,
-        }
-    }
-}
+pub(crate) struct InputSectionId(pub(super) InputObjectId, pub(super) u16 /* section index */);
 
 #[derive(Debug)]
 pub(crate) struct InputSection {

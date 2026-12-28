@@ -51,13 +51,7 @@ impl ScriptError {
 
     pub(super) fn new(message: &str, lexer: &Lexer<TokenType>) -> ScriptError {
         let (span, offset) = Self::error_span(lexer);
-        ScriptError(
-            ErrorKind::ParseError,
-            message.into(),
-            span.into(),
-            offset,
-            lexer.line(),
-        )
+        ScriptError(ErrorKind::ParseError, message.into(), span.into(), offset, lexer.line())
     }
 
     pub(super) fn from_lexer(e: luxor::Error, lexer: &Lexer<TokenType>) -> ScriptError {

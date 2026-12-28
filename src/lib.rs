@@ -1,9 +1,11 @@
 mod archive;
 mod context;
 mod elf;
+pub(crate) mod layout;
 pub mod library;
 pub(crate) mod parsed;
 pub(crate) mod script;
+pub(crate) mod types;
 mod utils;
 
 use std::fs::File;
@@ -13,9 +15,9 @@ use std::path::PathBuf;
 use anyhow::Result;
 
 use crate::context::LinkContext;
+use crate::layout::Layout;
 use crate::parsed::ParsedInputObject;
 use crate::parsed::error::ParseObjectError;
-use crate::utils::Endianness;
 
 /// Linker holds linking configuration and implements linking interface
 /// Create empty using [Linker::new()], add input objects via [Linker::add_object()]
@@ -39,7 +41,7 @@ pub enum LinkerError {
     IOError(#[from] io::Error),
 
     #[error("i/o error while reading script")]
-    ParseError(#[from] ParseObjectError)
+    ParseError(#[from] ParseObjectError),
 }
 
 impl Linker {
@@ -60,11 +62,10 @@ impl Linker {
         self.object_paths
             .iter()
             .map(|path| {
-                let mut reader = BufReader::new(File::open(path)?);
-                let obj =
-                    ParsedInputObject::from_reader(path.to_string_lossy().into(), &mut reader)?;
+                let reader = BufReader::new(File::open(path)?);
+                let obj = ParsedInputObject::from_reader(reader)?;
 
-                Ok::<_, LinkerError>(self.context.add_input_object(obj, reader))
+                Ok::<_, LinkerError>(self.context.add_input_object(obj))
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(())
@@ -84,30 +85,13 @@ impl Linker {
         // let mut output_object = LoadableObject::empty(Endianness::Little);
 
         // Parse linker script
-        let script = Some(script::parser::parse_source(&self.script_source)?);
+        let script = script::parser::parse_source(&self.script_source)?;
 
-        // --------------------
-        // Read in input object files
+        // Load input objects in context
         self.load_objects()?;
-        // for object_path in self.object_paths {
-        //     let input_object = InputObject::from_path(&object_path)
-        //         .context(format!(
-        //             "failed to open object file: {}",
-        //             object_path.to_string_lossy()
-        //         ))
-        //         .context(format!(
-        //             "failed to parse object file: {}",
-        //             object_path.to_string_lossy()
-        //         ))?;
-        //
-        //     println!(
-        //         "\n\t\t---- ADDING INPUT OBJECT {} ------\n",
-        //         object_path.to_string_lossy()
-        //     );
-        //     println!("{}", input_object);
-        //
-        //     output_object.add_input_object(input_object)?;
-        // }
+
+        // Run script
+        self.context.add_layout(Layout::from_script(script)?)?;
 
         // --------------------
         // Read in libraries

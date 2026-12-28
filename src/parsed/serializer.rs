@@ -2,7 +2,7 @@
 
 use crate::{
     elf::{header::ElfHeader, section::ElfSectionHeaderEntry, segment::ElfProgramHeader},
-    parsed::segment::SegmentFlags,
+    types::SegmentFlags,
     utils::Endianness,
 };
 
@@ -65,17 +65,9 @@ impl FileHeaderBuilder {
         write_int!(&mut bytes[40..48], 0u64, endian);
         write_int!(&mut bytes[48..52], 0u32, endian);
         write_int!(&mut bytes[52..54], size_of::<ElfHeader>() as u16, endian);
-        write_int!(
-            &mut bytes[54..56],
-            size_of::<ElfProgramHeader>() as u16,
-            endian
-        ); /* phentsize */
+        write_int!(&mut bytes[54..56], size_of::<ElfProgramHeader>() as u16, endian); /* phentsize */
         write_int!(&mut bytes[56..58], self.prog_headers_len, endian);
-        write_int!(
-            &mut bytes[58..60],
-            size_of::<ElfSectionHeaderEntry>() as u16,
-            endian
-        );
+        write_int!(&mut bytes[58..60], size_of::<ElfSectionHeaderEntry>() as u16, endian);
         write_int!(&mut bytes[60..62], 0u16, endian);
         write_int!(&mut bytes[62..64], 0u16, endian);
 

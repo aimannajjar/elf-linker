@@ -66,10 +66,7 @@ impl ElfSectionHeader {
         let entry =
             unsafe { std::ptr::read_unaligned(buf.as_ptr() as *const ElfSectionHeaderEntry) };
 
-        Ok(Self {
-            endianness: file_endianness,
-            entry,
-        })
+        Ok(Self { endianness: file_endianness, entry })
     }
 
     pub(crate) fn sh_info(&self) -> u32 {

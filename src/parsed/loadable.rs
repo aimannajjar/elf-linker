@@ -1,4 +1,3 @@
-
 // LoadableObject represent an object composed of one or more linked relocatable object files
 // pub struct LoadableObject {
 //     location_counter: u64,

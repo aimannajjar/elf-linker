@@ -5,8 +5,8 @@
 //! see [crate::parsed::parser::ElfObjectParser] as an example of that.
 
 pub(crate) mod header;
+pub(crate) mod relocation;
 pub(crate) mod section;
 pub(crate) mod segment;
 pub(crate) mod string_table;
 pub(crate) mod symbol;
-pub(crate) mod relocation;

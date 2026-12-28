@@ -87,9 +87,7 @@ impl ParseUtils {
         let mut count = [0u8; Self::MAX_ASCII_NUM_LEN];
         reader.read_exact(&mut count[..len_bytes])?;
         let s = str::from_utf8(&count[..len_bytes])?;
-        s.trim()
-            .parse::<usize>()
-            .map_err(|_| ParseError::InvalidNumber(s.to_string()))
+        s.trim().parse::<usize>().map_err(|_| ParseError::InvalidNumber(s.to_string()))
     }
 
     /// Read full line and discards comments (e.g. first ; and remainder)

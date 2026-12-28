@@ -16,16 +16,10 @@ pub(crate) struct InputObject {
     reader: BufReader<File>,
     pub(crate) sections: Vec<InputSectionId>,
     pub(crate) symbols: Vec<SymbolId>,
-    pub(crate) relocations: IndexMap<InputSectionId, Vec<Relocation>>,
 }
 
 impl InputObject {
     pub(crate) fn new(reader: BufReader<File>) -> Self {
-        InputObject {
-            reader,
-            sections: Vec::new(),
-            symbols: Vec::new(),
-            relocations: IndexMap::new(),
-        }
+        InputObject { reader, sections: Vec::new(), symbols: Vec::new() }
     }
 }

@@ -34,9 +34,7 @@ impl<'a> LibraryParser<'a> {
         Ok(())
     }
 
-    pub(crate) fn read_archive_map(
-        mut self,
-    ) -> Result<IndexMap<String, Vec<usize>>, LibraryError> {
+    pub(crate) fn read_archive_map(mut self) -> Result<IndexMap<String, Vec<usize>>, LibraryError> {
         let hdr = MemberHeader::from_reader(&mut self.reader)?;
         log::debug!("Reading symbol index whose size is {} bytes", hdr.size()?);
         match hdr.name()? {

@@ -34,7 +34,6 @@ pub(crate) enum SymbolType {
     Other(u8),
 }
 
-
 impl ParsedSymbol {
     pub(crate) fn in_special_section(&self) -> bool {
         self.flags != SymbolDefFlags::DEFINED
@@ -52,6 +51,10 @@ impl SymbolDefFlags {
 
     fn clone(&self) -> Self {
         SymbolDefFlags(self.0)
+    }
+
+    pub(crate) fn is_defined(&self) -> bool {
+        self.contains(Self::DEFINED)
     }
 
     pub(crate) fn contains(&self, flags: SymbolDefFlags) -> bool {
@@ -95,9 +98,7 @@ pub(crate) enum SymbolError {
     UnresolvedSection,
 }
 
-
 impl ParsedSymbol {
-
     // pub(crate) fn resolve_value(&self) -> Result<(), SymbolError> {
     //     let mut inner = self.inner.borrow_mut();
     //     log::debug!("trying to resolve symbol: '{}'", inner.name);

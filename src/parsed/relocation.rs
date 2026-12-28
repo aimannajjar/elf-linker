@@ -20,16 +20,12 @@ pub(crate) struct ParsedRelocation {
 
 impl ParsedRelocation {
     pub(crate) fn display_header() -> String {
-        format!(
-            "{:<20} {:<8} {:<15} {:<20}",
-            "SECTION", "OFFSET", "TYPE", "SYMBOL"
-        )
+        format!("{:<20} {:<8} {:<15} {:<20}", "SECTION", "OFFSET", "TYPE", "SYMBOL")
     }
 }
 
 impl fmt::Display for ParsedRelocation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-
         write!(
             f,
             "{:<20} {:08X} {:<15} {:<20}",

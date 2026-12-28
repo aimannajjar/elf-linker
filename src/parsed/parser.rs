@@ -70,10 +70,7 @@ impl<'a> ElfObjectParser<'a> {
         self.reader.seek(SeekFrom::Start(
             header.section_offset + index as u64 * header.section_entry_size,
         ))?;
-        Ok(ElfSectionHeader::from_reader(
-            &mut self.reader,
-            header.endianness,
-        )?)
+        Ok(ElfSectionHeader::from_reader(&mut self.reader, header.endianness)?)
     }
 
     pub(crate) fn read_section(
@@ -201,8 +198,7 @@ impl<'a> ElfObjectParser<'a> {
 
         // load symbol names string table if not already loaded
         if self.symbol_string_table.is_none() {
-            self.symbol_string_table
-                .replace(ElfStringTable::new(string_table_sction.file_offset));
+            self.symbol_string_table.replace(ElfStringTable::new(string_table_sction.file_offset));
         }
         let string_table = self.symbol_string_table.as_ref().unwrap();
 
