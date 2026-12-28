@@ -8,7 +8,6 @@ mod symbol;
 use indexmap::IndexMap;
 
 use crate::LinkerError;
-use crate::layout::Layout;
 use crate::parsed::ParsedInputObject;
 use crate::parsed::symbol::{SymbolDefFlags, SymbolType};
 
@@ -28,8 +27,8 @@ pub(crate) struct LinkContext {
     entry: Option<String>,
 
     // hash tables to facilitate lookups by name
-    input_sections_table: IndexMap<String, Vec<InputSectionId>>,
-    symbol_table: IndexMap<String, Vec<SymbolId>>,
+    pub(crate) input_sections_table: IndexMap<String, Vec<InputSectionId>>,
+    pub(crate) symbol_table: IndexMap<String, Vec<SymbolId>>,
 }
 
 impl LinkContext {
@@ -80,41 +79,13 @@ impl LinkContext {
         object_id
     }
 
-    pub(crate) fn add_layout(&mut self, layout: Layout) -> Result<(), LinkerError> {
-        // ingest link symbols
-        layout.link_symbols.into_iter().for_each(|(name, value)| {
-            let symbol_id = SymbolId::LinkerSymbol(value);
-            self.add_symbol(
-                symbol_id,
-                Symbol {
-                    name,
-                    value,
-                    alignment: 0,
-                    size: 0,
-                    symbol_type: SymbolType::NoType,
-                    flags: SymbolDefFlags::ABSOLUTE,
-                    section: None,
-                },
-            );
-        });
+    pub(crate) fn section_mut(&mut self, section_id: InputSectionId) -> &mut InputSection {
+        self.input_sections
+            .get_mut(&section_id)
+            .expect("invalid InputSectionId for this LinkContext")
+    }
 
-        // Absorb SegmentLayouts into context's Vec<Segment>
-        self.segments.extend(layout.segments.iter().map(|(name, segment)| {
-            let mut input_sections = Vec::new();
-            for (name, ids) in &self.input_sections_table {
-                if segment.input_patterns.iter().any(|pat| name.starts_with(pat)) {
-                    input_sections.extend(ids.iter().copied());
-                }
-            }
-
-            (
-                name.clone(),
-                Segment { start: segment.start, size: None, offset: None, input_sections },
-            )
-        }));
-
-        self.entry = layout.entry;
-
-        Ok(())
+    pub(crate) fn section(&self, section_id: InputSectionId) -> &InputSection {
+        self.input_sections.get(&section_id).expect("invalid InputSectionId for this LinkContext")
     }
 }

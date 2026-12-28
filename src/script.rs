@@ -2,6 +2,14 @@
 //! and also the parsed [Script] abstraction that can be used to
 //! guide the linker
 
+use indexmap::IndexMap;
+
+use crate::{
+    context::LinkContext,
+    layout::{Layout, LayoutError, Segment},
+    utils,
+};
+
 // pub(crate) mod lexer_n;
 pub(crate) mod error;
 pub(crate) mod parser;
@@ -50,5 +58,72 @@ pub(crate) enum BuildStep {
 impl Script {
     pub(crate) fn empty() -> Self {
         Self::default()
+    }
+
+    pub(crate) fn build_layout(self, context: &LinkContext) -> Result<Layout, LayoutError> {
+        let mut segments = IndexMap::new();
+        let mut link_symbols = IndexMap::new();
+        let mut entry = None;
+        let mut location_counter = 0u64;
+        for step in self.steps {
+            log::debug!("Executing build step: {:?}", step);
+            match step {
+                BuildStep::SetEntry(sym_name) => {
+                    entry = Some(sym_name);
+                }
+                BuildStep::DefineSymbol(name, expr) => {
+                    link_symbols.insert(name, Self::resolve_expression(location_counter, expr));
+                }
+                BuildStep::DefineSegment(name, loc) => {
+                    let start = match loc {
+                        Location::CurrentCounter => location_counter,
+                        Location::Literal(literal) => literal,
+                        _ => {
+                            return Err(LayoutError::SegmentInvalidLocation);
+                        }
+                    };
+                    segments.insert(
+                        name,
+                        Segment { start, input_sections: Vec::new(), offset: 0, size: 0 },
+                    );
+                }
+                BuildStep::DefineSection(definition) => {
+                    let (_, segment) = segments.last_mut().ok_or(LayoutError::NoSegments)?;
+                    let mut patterns =
+                        definition.rules.into_iter().map(|InputRule::MergeSections(pat)| pat);
+
+                    for (name, ids) in &context.input_sections_table {
+                        if patterns.any(|pat| name.starts_with(&pat)) {
+                            segment.input_sections.extend(ids.iter().copied());
+                        }
+                    }
+
+                    let added_size: u64 = segment
+                        .input_sections
+                        .iter()
+                        .map(|section_id| context.section(*section_id).size)
+                        .sum();
+
+                    segment.size += added_size;
+                }
+                BuildStep::UpdateCounter(expr) => {
+                    location_counter = Self::resolve_expression(location_counter, expr);
+                }
+            };
+        }
+        Ok(Layout { entry, link_symbols, segments })
+    }
+
+    fn resolve_expression(location_counter: u64, expr: Expression) -> u64 {
+        let mut total = 0;
+        for loc in expr.0 {
+            total += match loc {
+                Location::SizeOfHeaders => Layout::HEADER_SIZE, // TODO: calculate final program headers
+                Location::CurrentCounter => location_counter,
+                Location::Literal(val) => val,
+                Location::AlignCounter(alignment) => utils::align_up(location_counter, alignment),
+            };
+        }
+        total
     }
 }

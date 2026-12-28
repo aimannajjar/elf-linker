@@ -15,7 +15,6 @@ use std::path::PathBuf;
 use anyhow::Result;
 
 use crate::context::LinkContext;
-use crate::layout::Layout;
 use crate::parsed::ParsedInputObject;
 use crate::parsed::error::ParseObjectError;
 
@@ -82,8 +81,6 @@ impl Linker {
     }
 
     pub fn link(mut self) -> Result<()> {
-        // let mut output_object = LoadableObject::empty(Endianness::Little);
-
         // Parse linker script
         let script = script::parser::parse_source(&self.script_source)?;
 
@@ -91,7 +88,9 @@ impl Linker {
         self.load_objects()?;
 
         // Run script
-        self.context.add_layout(Layout::from_script(script)?)?;
+        let layout = script.build_layout(&self.context);
+
+        // self.context.add_layout(layout);
 
         // --------------------
         // Read in libraries
