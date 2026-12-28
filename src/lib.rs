@@ -1,20 +1,20 @@
 mod archive;
+mod context;
 mod elf;
 pub mod library;
 pub mod object;
 pub(crate) mod script;
 mod utils;
-mod context;
 
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, BufReader, Read};
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
-use crate::library::Library;
-use crate::object::LoadableObject;
-use crate::object::RelocatableObject;
+use crate::context::LinkContext;
+use crate::object::ParsedInputObject;
+use crate::object::error::ParseObjectError;
 use crate::utils::Endianness;
 
 /// Linker holds linking configuration and implements linking interface
@@ -26,14 +26,20 @@ pub struct Linker {
     object_paths: Vec<PathBuf>,
     library_paths: Vec<PathBuf>,
     script_source: String,
+
+    // refactor area
+    context: LinkContext,
 }
 
 // ------------------ Linker Impl ---------------------
 
 #[derive(Debug, thiserror::Error)]
 pub enum LinkerError {
+    #[error("i/o error while reading files")]
+    IOError(#[from] io::Error),
+
     #[error("i/o error while reading script")]
-    ScriptIOError(#[from] io::Error),
+    ParseError(#[from] ParseObjectError)
 }
 
 impl Linker {
@@ -46,7 +52,21 @@ impl Linker {
             object_paths: Vec::new(),
             library_paths: Vec::new(),
             script_source: script,
+            context: LinkContext::default(),
         })
+    }
+
+    fn load_objects(&mut self) -> Result<(), LinkerError> {
+        self.object_paths
+            .iter()
+            .map(|path| {
+                let mut reader = BufReader::new(File::open(path)?);
+                let obj =
+                    ParsedInputObject::from_reader(path.to_string_lossy().into(), &mut reader)?;
+                Ok::<_, LinkerError>(self.context.add_input_object(obj, reader))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(())
     }
 
     pub fn add_object(mut self, path: PathBuf) -> Self {
@@ -59,74 +79,76 @@ impl Linker {
         self
     }
 
-    pub fn link(self) -> Result<LoadableObject> {
-        let mut output_object = LoadableObject::empty(Endianness::Little);
+    pub fn link(mut self) -> Result<()> {
+        // let mut output_object = LoadableObject::empty(Endianness::Little);
 
         // Parse linker script
-        let script = Some(script::parser::parse_source(self.script_source)?);
+        let script = Some(script::parser::parse_source(&self.script_source)?);
 
         // --------------------
         // Read in input object files
-        for object_path in self.object_paths {
-            let input_object = RelocatableObject::from_path(&object_path)
-                .context(format!(
-                    "failed to open object file: {}",
-                    object_path.to_string_lossy()
-                ))
-                .context(format!(
-                    "failed to parse object file: {}",
-                    object_path.to_string_lossy()
-                ))?;
-
-            println!(
-                "\n\t\t---- ADDING INPUT OBJECT {} ------\n",
-                object_path.to_string_lossy()
-            );
-            println!("{}", input_object);
-
-            output_object.add_input_object(input_object)?;
-        }
+        self.load_objects()?;
+        // for object_path in self.object_paths {
+        //     let input_object = InputObject::from_path(&object_path)
+        //         .context(format!(
+        //             "failed to open object file: {}",
+        //             object_path.to_string_lossy()
+        //         ))
+        //         .context(format!(
+        //             "failed to parse object file: {}",
+        //             object_path.to_string_lossy()
+        //         ))?;
+        //
+        //     println!(
+        //         "\n\t\t---- ADDING INPUT OBJECT {} ------\n",
+        //         object_path.to_string_lossy()
+        //     );
+        //     println!("{}", input_object);
+        //
+        //     output_object.add_input_object(input_object)?;
+        // }
 
         // --------------------
         // Read in libraries
-        for library_path in self.library_paths {
-            let mut library = Library::open(&library_path)
-                .context(format!(
-                    "failed to open library file: {}",
-                    library_path.to_string_lossy()
-                ))?
-                .parse()
-                .context(format!(
-                    "failed to parse library file: {}",
-                    library_path.to_string_lossy()
-                ))?;
+        // for library_path in self.library_paths {
+        //     let mut library = Library::open(&library_path)
+        //         .context(format!(
+        //             "failed to open library file: {}",
+        //             library_path.to_string_lossy()
+        //         ))?
+        //         .parse()
+        //         .context(format!(
+        //             "failed to parse library file: {}",
+        //             library_path.to_string_lossy()
+        //         ))?;
+        //
+        //     println!(
+        //         "-------- LIBRARY {} --------- ",
+        //         library_path.to_string_lossy()
+        //     );
+        //
+        //     println!("{}", library);
+        //
+        //     // --------------------
+        //     // Search library for unresolved symbols and load them
+        //     output_object.use_library(&mut library)?;
+        // }
+        //
+        // // Execute script
+        // output_object.build(script.unwrap())?;
+        //
+        // // Resolve symbol values
+        // output_object.resolve_symbol_values()?;
+        //
+        // // TODO: resolve symbol values
+        // // Then fix ups!
+        //
+        // println!("\n\t\t---------- WRITING OUTPUT OBJECT ---------- \n");
+        // println!("{}", output_object);
+        //
+        // output_object.write_object("./a.out".into())?;
 
-            println!(
-                "-------- LIBRARY {} --------- ",
-                library_path.to_string_lossy()
-            );
-
-            println!("{}", library);
-
-            // --------------------
-            // Search library for unresolved symbols and load them
-            output_object.use_library(&mut library)?;
-        }
-
-        // Execute script
-        output_object.build(script.unwrap())?;
-
-        // Resolve symbol values
-        output_object.resolve_symbol_values()?;
-
-        // TODO: resolve symbol values
-        // Then fix ups!
-
-        println!("\n\t\t---------- WRITING OUTPUT OBJECT ---------- \n");
-        println!("{}", output_object);
-
-        output_object.write_object("./a.out".into())?;
-
-        Ok(output_object)
+        // Ok(output_object)
+        todo!()
     }
 }

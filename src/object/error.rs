@@ -15,7 +15,7 @@ use crate::{
 
 #[allow(dead_code)]
 #[derive(Debug, thiserror::Error)]
-pub enum RelocatableObjectError {
+pub enum ParseObjectError {
     #[error("reached end of file unexpectedly")]
     IOError(#[from] std::io::Error),
 

@@ -5,25 +5,19 @@ use std::{
     rc::Rc,
 };
 
-use crate::object::section::InputSection;
+use crate::object::section::ParsedInputSection;
 
 /// Symbol is thin wrapper around SymbolCell
 /// SymbolCell is interior mutable type but Symbol's API abstracts borrow checking
 #[derive(Debug)]
-pub(crate) struct Symbol {
-    inner: RefCell<SymbolCell>,
-}
-
-#[derive(Debug)]
-#[allow(dead_code)]
-pub(crate) struct SymbolCell {
+pub(crate) struct ParsedSymbol {
     pub name: String,
     pub value: u64,
     pub alignment: u64,
     pub size: u64,
     pub section_index: usize,
     pub symbol_type: SymbolType,
-    pub section: Option<Rc<InputSection>>,
+    pub section: Option<Rc<ParsedInputSection>>,
     pub flags: SymbolDefFlags,
 }
 
@@ -38,6 +32,13 @@ pub(crate) enum SymbolType {
     Section,
     File,
     Other(u8),
+}
+
+
+impl ParsedSymbol {
+    pub(crate) fn in_special_section(&self) -> bool {
+        self.flags != SymbolDefFlags::DEFINED
+    }
 }
 
 // ------------------- SymbolFlags Impl --------------------
@@ -94,137 +95,57 @@ pub(crate) enum SymbolError {
     UnresolvedSection,
 }
 
-#[allow(dead_code)]
-impl Symbol {
-    // TODO offer different builder mechaism that hides SymbolCell
-    pub(crate) fn from_cell(cell: SymbolCell) -> Self {
-        Symbol {
-            inner: RefCell::new(cell),
-        }
-    }
 
-    pub(crate) fn name(&self) -> String {
-        self.inner.borrow().name.clone()
-    }
+impl ParsedSymbol {
 
-    pub(crate) fn size(&self) -> u64 {
-        self.inner.borrow().size
-    }
-
-    pub(crate) fn value(&self) -> u64 {
-        self.inner.borrow().value
-    }
-
-    pub(crate) fn alignment(&self) -> u64 {
-        self.inner.borrow().alignment
-    }
-
-    pub(crate) fn section_index(&self) -> usize {
-        self.inner.borrow().section_index
-    }
-
-    pub(crate) fn section(&self) -> Option<Rc<InputSection>> {
-        self.inner.borrow().section.clone()
-    }
-
-    pub(crate) fn symbol_type(&self) -> SymbolType {
-        self.inner.borrow().symbol_type
-    }
-
-    pub(crate) fn flags(&self) -> SymbolDefFlags {
-        self.inner.borrow().flags.clone()
-    }
-
-    pub(crate) fn in_special_section(&self) -> bool {
-        self.inner.borrow().flags != SymbolDefFlags::DEFINED
-    }
-
-    pub(crate) fn is_undefined(&self) -> bool {
-        self.flags().contains(SymbolDefFlags::UNDEFINED)
-    }
-
-    pub(crate) fn is_common(&self) -> bool {
-        self.flags().contains(SymbolDefFlags::COMMON)
-    }
-
-    pub(crate) fn is_absolute(&self) -> bool {
-        self.flags().contains(SymbolDefFlags::ABSOLUTE)
-    }
-
-    pub(crate) fn is_defined(&self) -> bool {
-        self.flags().contains(SymbolDefFlags::DEFINED)
-    }
-
-
-    pub(crate) fn is_section_name(&self) -> bool {
-        self.symbol_type() == SymbolType::Section
-    }
-
-    // Typically names are populated by the parser
-    // but in ELF, some symbols (like Section symbols) have empty names
-    // and must be resolved by looking at different string tables.
-    // The parser returns the real name value (which is valid empty), but
-    // API consumer may choose to resolve the name to an acutal name
-    pub(crate) fn set_name(&self, name: String) {
-        self.inner.borrow_mut().name = name;
-    }
-
-    pub(crate) fn set_value(&self, value: u64) {
-        self.inner.borrow_mut().value = value;
-    }
-
-    pub(crate) fn set_section(&self, section: Rc<InputSection>) {
-        self.inner.borrow_mut().section.replace(section);
-    }
-
-    pub(crate) fn resolve_value(&self) -> Result<(), SymbolError> {
-        let mut inner = self.inner.borrow_mut();
-        log::debug!("trying to resolve symbol: '{}'", inner.name);
-        let section = inner
-            .section
-            .as_ref()
-            .ok_or(SymbolError::UnresolvedSection)?;
-
-        let section_start = section.address();
-
-        log::debug!(
-            "resolved symbol `{}`'s value to {:08X}",
-            inner.name,
-            inner.value + section_start
-        );
-        inner.value += section_start;
-        Ok(())
-    }
-
-    pub(crate) fn display_header() -> String {
-        format!(
-            "{:<25} {:<8} {:<6} {:10} {:<5}{}",
-            "NAME", "VALUE", "SIZE", "TYPE", "DEF", "SECTION"
-        )
-    }
+    // pub(crate) fn resolve_value(&self) -> Result<(), SymbolError> {
+    //     let mut inner = self.inner.borrow_mut();
+    //     log::debug!("trying to resolve symbol: '{}'", inner.name);
+    //     let section = inner
+    //         .section
+    //         .as_ref()
+    //         .ok_or(SymbolError::UnresolvedSection)?;
+    //
+    //     let section_start = section.address();
+    //
+    //     log::debug!(
+    //         "resolved symbol `{}`'s value to {:08X}",
+    //         inner.name,
+    //         inner.value + section_start
+    //     );
+    //     inner.value += section_start;
+    //     Ok(())
+    // }
+    //
+    // pub(crate) fn display_header() -> String {
+    //     format!(
+    //         "{:<25} {:<8} {:<6} {:10} {:<5}{}",
+    //         "NAME", "VALUE", "SIZE", "TYPE", "DEF", "SECTION"
+    //     )
+    // }
 }
 
-impl std::fmt::Display for Symbol {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let section_ref = match self.section() {
-            Some(s) => format!("{:p}", &*s),
-            None => "0x0".to_string(),
-        };
-
-        let section_name = match self.section() {
-            Some(s) => &*s.name(),
-            None => "-",
-        };
-
-        write!(
-            f,
-            "{:25} {:08X} {:06X} {:10} {:5} {:20}",
-            self.name(),
-            self.value(),
-            self.size(),
-            format!("{:?}", self.symbol_type()),
-            format!("{}", self.flags()),
-            format!("{} ({})", section_name, section_ref),
-        )
-    }
-}
+// impl std::fmt::Display for Symbol {
+//     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+//         let section_ref = match self.section() {
+//             Some(s) => format!("{:p}", &*s),
+//             None => "0x0".to_string(),
+//         };
+//
+//         let section_name = match self.section() {
+//             Some(s) => &*s.name(),
+//             None => "-",
+//         };
+//
+//         write!(
+//             f,
+//             "{:25} {:08X} {:06X} {:10} {:5} {:20}",
+//             self.name(),
+//             self.value(),
+//             self.size(),
+//             format!("{:?}", self.symbol_type()),
+//             format!("{}", self.flags()),
+//             format!("{} ({})", section_name, section_ref),
+//         )
+//     }
+// }

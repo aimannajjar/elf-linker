@@ -16,10 +16,11 @@ use crate::{
         symbol::{ElfSymbol, ElfSymbolTable},
     },
     object::{
-        error::RelocatableObjectError,
-        relocation::{Relocation, RelocationType},
-        section::{InputSection, SectionType},
-        symbol::{Symbol, SymbolCell, SymbolDefFlags, SymbolType},
+        error::ParseObjectError,
+        input::ParsedSymbol,
+        relocation::{ParsedRelocation, RelocationType},
+        section::{ParsedInputSection, SectionType},
+        symbol::{SymbolDefFlags, SymbolType},
     },
     utils::Endianness,
 };
@@ -58,14 +59,14 @@ impl<'a> ElfObjectParser<'a> {
     fn retrieve_string_table(
         &mut self,
         section_index: u16,
-    ) -> Result<ElfStringTable, RelocatableObjectError> {
+    ) -> Result<ElfStringTable, ParseObjectError> {
         let strtab_section = self.read_elf_section(section_index)?;
         Ok(ElfStringTable::new(strtab_section.offset()))
     }
 
     // Reads in an ElfSectionHeader based on its index in section header table
-    fn read_elf_section(&mut self, index: u16) -> Result<ElfSectionHeader, RelocatableObjectError> {
-        let header = self.header.ok_or(RelocatableObjectError::HeaderNotParsed)?;
+    fn read_elf_section(&mut self, index: u16) -> Result<ElfSectionHeader, ParseObjectError> {
+        let header = self.header.ok_or(ParseObjectError::HeaderNotParsed)?;
         self.reader.seek(SeekFrom::Start(
             header.section_offset + index as u64 * header.section_entry_size,
         ))?;
@@ -75,8 +76,11 @@ impl<'a> ElfObjectParser<'a> {
         )?)
     }
 
-    pub(crate) fn read_section(&mut self, index: u16) -> Result<InputSection, RelocatableObjectError> {
-        let header = self.header.ok_or(RelocatableObjectError::HeaderNotParsed)?;
+    pub(crate) fn read_section(
+        &mut self,
+        index: u16,
+    ) -> Result<ParsedInputSection, ParseObjectError> {
+        let header = self.header.ok_or(ParseObjectError::HeaderNotParsed)?;
 
         // load section names string table if not already loaded
         if self.section_string_table.is_none() {
@@ -112,7 +116,7 @@ impl<'a> ElfObjectParser<'a> {
             }
         };
 
-        let section = InputSection::empty(index, &name, section_type)
+        let section = ParsedInputSection::empty(index, &name, section_type)
             .size(section_header.size())
             .info(section_header.sh_info())
             .file_offset(section_header.offset())
@@ -122,30 +126,28 @@ impl<'a> ElfObjectParser<'a> {
 
     pub(crate) fn read_relocation_table(
         &mut self,
-        section: Rc<InputSection>,
-    ) -> Result<Vec<Relocation>, RelocatableObjectError> {
-        self.reader.seek(SeekFrom::Start(section.file_offset()))?;
-        let section_no = section.info() as u16;
+        section: &ParsedInputSection,
+    ) -> Result<Vec<ParsedRelocation>, ParseObjectError> {
+        self.reader.seek(SeekFrom::Start(section.file_offset))?;
+        let section_no = section.info as u16;
 
-        let rel_count = section.size() as usize / size_of::<ElfRelaInner>();
+        let rel_count = section.size as usize / size_of::<ElfRelaInner>();
         log::debug!(
             "Reading {} relocations (total size: {}) from table at {:08X}",
             rel_count,
-            section.size(),
-            section.file_offset()
+            section.size,
+            section.file_offset
         );
 
         let mut relocs = Vec::new();
         for _ in 0..rel_count {
             let rel = ElfRela::from_reader(self.reader, self.header.unwrap().endianness)?;
             let rel_type = rel.rel_type();
-            let rel = Relocation {
+            let rel = ParsedRelocation {
                 offset: rel.offset(),
                 addend: rel.addend(),
                 symbol_no: rel.sym_index() as u64,
-                symbol: None,
                 section_no,
-                section: None,
                 relocation_type: match rel_type {
                     ElfRela::R_X86_64_NONE => RelocationType::None,
                     ElfRela::R_X86_64_64 => RelocationType::Direct64,
@@ -169,28 +171,25 @@ impl<'a> ElfObjectParser<'a> {
 
     pub(crate) fn load_symbol_table(
         &mut self,
-        section: &InputSection,
-    ) -> Result<(), RelocatableObjectError> {
-        let header = self.header.ok_or(RelocatableObjectError::HeaderNotParsed)?;
-        self.symbol_table = Some(ElfSymbolTable::new(
-            section.file_offset(),
-            header.endianness,
-        )?);
+        section: &ParsedInputSection,
+    ) -> Result<(), ParseObjectError> {
+        let header = self.header.ok_or(ParseObjectError::HeaderNotParsed)?;
+        self.symbol_table = Some(ElfSymbolTable::new(section.file_offset, header.endianness)?);
 
         Ok(())
     }
 
     pub(crate) fn read_symbol(
         &mut self,
-        symbol_table_sction: &InputSection,
-        string_table_sction: &InputSection,
+        symbol_table_sction: &ParsedInputSection,
+        string_table_sction: &ParsedInputSection,
         index: u64,
-    ) -> Result<Option<Symbol>, RelocatableObjectError> {
+    ) -> Result<Option<ParsedSymbol>, ParseObjectError> {
         // if index exceeds symbol count, return None, it's not an error
         // because this API doesn't expose symbol count to caller and they rely on
         // this mechaism (encountering None) to stop reading
         // load symbol table if not already loaded
-        let count = symbol_table_sction.size() / ElfSymbolTable::entry_size();
+        let count = symbol_table_sction.size / ElfSymbolTable::entry_size();
         if index + 1 > count as u64 {
             return Ok(None);
         }
@@ -203,7 +202,7 @@ impl<'a> ElfObjectParser<'a> {
         // load symbol names string table if not already loaded
         if self.symbol_string_table.is_none() {
             self.symbol_string_table
-                .replace(ElfStringTable::new(string_table_sction.file_offset()));
+                .replace(ElfStringTable::new(string_table_sction.file_offset));
         }
         let string_table = self.symbol_string_table.as_ref().unwrap();
 
@@ -234,7 +233,7 @@ impl<'a> ElfObjectParser<'a> {
 
         let section_index = symbol.sh_index() as usize;
 
-        Ok(Some(Symbol::from_cell(SymbolCell {
+        Ok(Some(ParsedSymbol {
             name,
             symbol_type,
             value: 0,
@@ -243,18 +242,18 @@ impl<'a> ElfObjectParser<'a> {
             section_index,
             flags,
             section: None, // resolve section_no into Section type later
-        })))
+        }))
     }
 
-    pub(crate) fn read_headers(&mut self) -> Result<ObjectHeader, RelocatableObjectError> {
+    pub(crate) fn read_headers(&mut self) -> Result<ObjectHeader, ParseObjectError> {
         let elf_header = ElfHeader::from_reader(&mut self.reader)?;
 
         if !elf_header.is_magic_valid() {
-            return Err(RelocatableObjectError::InvalidMagic(elf_header.magic()));
+            return Err(ParseObjectError::InvalidMagic(elf_header.magic()));
         }
 
         if !elf_header.is_reloctable() {
-            return Err(RelocatableObjectError::FileNotRelocatable);
+            return Err(ParseObjectError::FileNotRelocatable);
         }
 
         log::debug!("Section Header Size: {}", elf_header.section_entry_size());

@@ -46,8 +46,8 @@ macro_rules! expect_identifier {
     };
 }
 
-pub(crate) fn parse_source(source: String) -> Result<Script, ScriptError> {
-    let mut parser = Parser::from_source(&source);
+pub(crate) fn parse_source(source: &str) -> Result<Script, ScriptError> {
+    let mut parser = Parser::from_source(source);
     loop {
         let token = parser.next_token();
         if let Err(ref e) = token {

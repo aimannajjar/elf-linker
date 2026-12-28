@@ -6,23 +6,14 @@ use std::{
     str::FromStr,
 };
 
-use crate::object::RelocatableObject;
-
-#[derive(Hash, Debug)]
-pub(crate) struct InputSectionId {
-    input_object: InputObjectId,
-    section_index: u16,
-}
-
 #[derive(Debug)]
-pub(crate) struct InputSection {
+pub(crate) struct ParsedInputSection {
     pub(crate) section_no: u16,
     pub(crate) name: String,
     pub(crate) size: u64,
     pub(crate) start: u64,
     pub(crate) flags: SectionFlags,
     pub(crate) file_offset: u64,
-    pub(crate) source: Weak<RelocatableObject>,
     pub(crate) section_type: SectionType,
     pub(crate) info: u32,
 }
@@ -57,25 +48,22 @@ pub enum SectionType {
 #[allow(dead_code)]
 #[derive(Debug)]
 pub(crate) struct OutputSection {
-    section: InputSection,
+    section: ParsedInputSection,
     pub(crate) segment: String,
-    pub(crate) inner_sections: Vec<Rc<InputSection>>,
+    pub(crate) inner_sections: Vec<Rc<ParsedInputSection>>,
 }
 
 impl SectionBuilder {
-    pub(crate) fn build(self) -> InputSection {
-        InputSection {
+    pub(crate) fn build(self) -> ParsedInputSection {
+        ParsedInputSection {
             section_no: self.section_no,
-            inner: RefCell::new(SectionCell {
-                name: self.name,
-                section_type: self.section_type,
-                size: self.size,
-                start: self.start,
-                file_offset: self.file_offset,
-                flags: self.flags,
-                info: self.info,
-                source: Weak::new(),
-            }),
+            name: self.name,
+            section_type: self.section_type,
+            size: self.size,
+            start: self.start,
+            file_offset: self.file_offset,
+            flags: self.flags,
+            info: self.info,
         }
     }
 
@@ -117,7 +105,7 @@ impl SectionBuilder {
 }
 
 #[allow(dead_code)]
-impl InputSection {
+impl ParsedInputSection {
     pub(crate) fn empty(section_no: u16, name: &str, section_type: SectionType) -> SectionBuilder {
         SectionBuilder {
             name: name.into(),
@@ -131,59 +119,6 @@ impl InputSection {
         }
     }
 
-    pub(crate) fn address(&self) -> u64 {
-        let inner = self.inner.borrow();
-        inner.start
-    }
-
-    #[inline]
-    pub(crate) fn info(&self) -> u32 {
-        self.inner.borrow().info
-    }
-
-    pub(crate) fn set_address(&self, start: u64) {
-        let mut inner = self.inner.borrow_mut();
-        inner.start = start;
-    }
-
-    pub(crate) fn set_address_aligned(&self, start: u64, alignment: u64) -> u64 {
-        let mut inner = self.inner.borrow_mut();
-        let aligned = (start + (alignment - 1)) & !(alignment - 1);
-        inner.start = aligned;
-        aligned
-    }
-
-    pub(crate) fn set_source(&self, source: Weak<RelocatableObject>) {
-        self.inner.borrow_mut().source = source;
-    }
-
-    pub(crate) fn expand(&self, size: u64) {
-        self.inner.borrow_mut().size += size as u64;
-    }
-
-    pub(crate) fn size(&self) -> u64 {
-        self.inner.borrow().size
-    }
-
-    pub(crate) fn source(&self) -> Weak<RelocatableObject> {
-        self.inner.borrow().source.clone()
-    }
-
-    pub(crate) fn flags(&self) -> SectionFlags {
-        self.inner.borrow().flags
-    }
-
-    pub(crate) fn section_type(&self) -> SectionType {
-        self.inner.borrow().section_type
-    }
-
-    pub(crate) fn name(&self) -> String {
-        self.inner.borrow().name.clone()
-    }
-
-    pub(crate) fn file_offset(&self) -> u64 {
-        self.inner.borrow().file_offset
-    }
 
     pub(crate) fn display_header() -> String {
         format!(
@@ -193,21 +128,21 @@ impl InputSection {
     }
 }
 
-impl Display for InputSection {
+impl Display for ParsedInputSection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut source = String::new();
-        if let Some(parent) = self.source().upgrade() {
-            source.push_str(&parent.name);
-        }
+        // if let Some(parent) = self.source().upgrade() {
+        //     source.push_str(&parent.name);
+        // }
 
         write!(
             f,
             "{:<20} {:08X} {:08X} {:06X}\t{:25} {}\t(Ref: {:>p})",
-            self.name(),
-            self.file_offset(),
-            self.address(),
-            self.size(),
-            format!("{:?}", self.section_type()),
+            self.name,
+            self.file_offset,
+            self.start,
+            self.size,
+            format!("{:?}", self.section_type),
             source,
             self
         )
@@ -311,46 +246,39 @@ impl OutputSection {
         name: String,
         start: u64,
         segment: String,
-        sections: Vec<Rc<InputSection>>,
+        sections: Vec<Rc<ParsedInputSection>>,
     ) -> Result<OutputSection, MergeError> {
-        let mut section_type = None;
-        let mut counter = 0;
-        let mut flags = SectionFlags::empty();
-        for section in &sections {
-            section.set_address(start + counter);
-            counter += section.size();
-            flags |= section.flags();
-            if let Some(prev_type) = section_type
-                && prev_type != section.section_type()
-            {
-                return Err(MergeError::SectionTypeMismatch(
-                    section.name(),
-                    prev_type,
-                    section.section_type(),
-                ));
-            } else {
-                section_type = Some(section.section_type());
-            }
-        }
-
-        Ok(OutputSection {
-            section: InputSection::empty(0, &name, SectionType::Program)
-                .start(start)
-                .size(counter)
-                .flags(SectionFlags::empty())
-                .section_type(section_type.unwrap_or(SectionType::Uninitialized))
-                .build(),
-            segment,
-            inner_sections: sections,
-        })
-    }
-
-    pub(crate) fn name(&self) -> String {
-        self.section.name()
-    }
-
-    pub(crate) fn size(&self) -> u64 {
-        self.section.size()
+        todo!()
+        // let mut section_type = None;
+        // let mut counter = 0;
+        // let mut flags = SectionFlags::empty();
+        // for section in &sections {
+        //     section.set_address(start + counter);
+        //     counter += section.size();
+        //     flags |= section.flags();
+        //     if let Some(prev_type) = section_type
+        //         && prev_type != section.section_type()
+        //     {
+        //         return Err(MergeError::SectionTypeMismatch(
+        //             section.name(),
+        //             prev_type,
+        //             section.section_type(),
+        //         ));
+        //     } else {
+        //         section_type = Some(section.section_type());
+        //     }
+        // }
+        //
+        // Ok(OutputSection {
+        //     section: ParsedInputSection::empty(0, &name, SectionType::Program)
+        //         .start(start)
+        //         .size(counter)
+        //         .flags(SectionFlags::empty())
+        //         .section_type(section_type.unwrap_or(SectionType::Uninitialized))
+        //         .build(),
+        //     segment,
+        //     inner_sections: sections,
+        // })
     }
 }
 

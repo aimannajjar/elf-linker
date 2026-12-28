@@ -2,15 +2,12 @@ pub(crate) mod error;
 mod parser;
 
 use std::fmt;
-use std::rc::Rc;
 use std::{fs::File, io::BufReader, path::Path};
 
 use indexmap::IndexMap;
 
-use crate::{
-    library::{error::LibraryError, parser::LibraryParser},
-    object::RelocatableObject,
-};
+use crate::context::InputObjectId;
+use crate::library::error::LibraryError;
 
 /// Represents a Library whose header has been parsed but not necessarily
 /// all member objects and symbols. To read those call respective methods on those struct.
@@ -18,7 +15,7 @@ use crate::{
 /// you can then call [OpenLibraryFile::parse()] to obtain a [Library] instance.
 pub struct Library {
     pub(crate) symbol_index: IndexMap<String, Vec<usize>>,
-    object_cache: IndexMap<usize, Rc<RelocatableObject>>,
+    object_cache: IndexMap<usize, InputObjectId>,
     reader: BufReader<File>,
 }
 
@@ -38,10 +35,7 @@ impl Library {
     }
 
     //
-    pub(crate) fn get_object_at(
-        &mut self,
-        _offset: usize,
-    ) -> Result<Rc<RelocatableObject>, LibraryError> {
+    pub(crate) fn get_object_at(&mut self, _offset: usize) -> Result<(), LibraryError> {
         todo!()
         // match self.object_cache.contains_key(&offset) {
         //     true => Ok(self.object_cache.get(&offset).unwrap().clone()),
@@ -71,15 +65,16 @@ impl fmt::Display for Library {
 // ------------------ OpenLibraryFile Impl ---------------
 impl OpenLibraryFile {
     pub(crate) fn parse(mut self) -> Result<Library, LibraryError> {
-        let mut parser = LibraryParser::from_reader(&mut self.reader);
-
-        parser.read_header()?;
-        let symbol_index = parser.read_archive_map()?;
-
-        Ok(Library {
-            symbol_index,
-            object_cache: IndexMap::new(),
-            reader: self.reader,
-        })
+        todo!()
+        // let mut parser = LibraryParser::from_reader(&mut self.reader);
+        //
+        // parser.read_header()?;
+        // let symbol_index = parser.read_archive_map()?;
+        //
+        // Ok(Library {
+        //     symbol_index,
+        //     object_cache: IndexMap::new(),
+        //     reader: self.reader,
+        // })
     }
 }

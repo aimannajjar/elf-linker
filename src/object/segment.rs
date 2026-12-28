@@ -73,8 +73,9 @@ impl Segment {
     }
 
     pub(crate) fn add_section(&mut self, section: &OutputSection) {
-        self.sections.push(section.name());
-        self.size += section.size();
+        todo!()
+        // self.sections.push(section.name);
+        // self.size += section.size();
     }
 
     pub(crate) fn name(&self) -> &str {
