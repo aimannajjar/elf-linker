@@ -6,6 +6,10 @@ use indexmap::IndexMap;
 
 use crate::{
     context::LinkContext,
+    elf::{
+        header::{self, ElfHeader},
+        segment::ElfProgramHeader,
+    },
     layout::{Layout, LayoutError, Segment},
     utils,
 };
@@ -61,6 +65,12 @@ impl Script {
     }
 
     pub(crate) fn build_layout(self, context: &LinkContext) -> Result<Layout, LayoutError> {
+        let segments_count =
+            self.steps.iter().filter(|s| matches!(s, BuildStep::DefineSegment(_, _))).count()
+                as u64;
+        let header_size =
+            size_of::<ElfHeader>() as u64 + segments_count * size_of::<ElfProgramHeader>() as u64;
+
         let mut segments = IndexMap::new();
         let mut link_symbols = IndexMap::new();
         let mut entry = None;
@@ -72,7 +82,10 @@ impl Script {
                     entry = Some(sym_name);
                 }
                 BuildStep::DefineSymbol(name, expr) => {
-                    link_symbols.insert(name, Self::resolve_expression(location_counter, expr));
+                    link_symbols.insert(
+                        name,
+                        Self::resolve_expression(location_counter, expr, header_size),
+                    );
                 }
                 BuildStep::DefineSegment(name, loc) => {
                     let start = match loc {
@@ -107,18 +120,19 @@ impl Script {
                     segment.size += added_size;
                 }
                 BuildStep::UpdateCounter(expr) => {
-                    location_counter = Self::resolve_expression(location_counter, expr);
+                    location_counter =
+                        Self::resolve_expression(location_counter, expr, header_size);
                 }
             };
         }
         Ok(Layout { entry, link_symbols, segments })
     }
 
-    fn resolve_expression(location_counter: u64, expr: Expression) -> u64 {
+    fn resolve_expression(location_counter: u64, expr: Expression, header_size: u64) -> u64 {
         let mut total = 0;
         for loc in expr.0 {
             total += match loc {
-                Location::SizeOfHeaders => Layout::HEADER_SIZE, // TODO: calculate final program headers
+                Location::SizeOfHeaders => header_size, // TODO: calculate final program headers
                 Location::CurrentCounter => location_counter,
                 Location::Literal(val) => val,
                 Location::AlignCounter(alignment) => utils::align_up(location_counter, alignment),

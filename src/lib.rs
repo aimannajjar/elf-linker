@@ -88,9 +88,17 @@ impl Linker {
         self.load_objects()?;
 
         // Run script
-        let layout = script.build_layout(&self.context);
+        let mut layout = script.build_layout(&self.context)?;
 
-        // self.context.add_layout(layout);
+        // resolve sections and their symbols
+        layout.segments.iter_mut().for_each(|(_, segment)| {
+            segment.resolve_sections(&mut self.context);
+        });
+
+
+
+        println!("{}", self.context);
+
 
         // --------------------
         // Read in libraries

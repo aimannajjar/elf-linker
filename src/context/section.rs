@@ -1,5 +1,7 @@
+use std::fmt;
+
 use crate::{
-    context::input::InputObjectId,
+    context::{LinkContext, SymbolId, input::InputObjectId},
     parsed::{
         ParsedInputSection,
         section::{SectionFlags, SectionType},
@@ -19,6 +21,19 @@ pub(crate) struct InputSection {
     pub(crate) file_offset: u64,
     pub(crate) section_type: SectionType,
     pub(crate) info: u32,
+    pub(crate) symbols: Vec<SymbolId>,
+}
+impl InputSection {
+    pub(crate) fn add_symbol(&mut self, symbol_id: SymbolId) {
+        self.symbols.push(symbol_id);
+    }
+
+    pub(crate) fn display_header() -> String {
+        format!(
+            "{:<20} {:<8} {:<8} {:<8} {:<25}",
+            "NAME", "OFFSET", "START", "SIZE", "TYPE",
+        )
+    }
 }
 
 impl From<ParsedInputSection> for InputSection {
@@ -32,6 +47,22 @@ impl From<ParsedInputSection> for InputSection {
             file_offset: value.file_offset,
             section_type: value.section_type,
             info: value.info,
+            symbols: Vec::new(),
         }
+    }
+}
+
+impl fmt::Display for InputSection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{:<20} {:08X} {:08X} {:06X}\t{:25} (Ref: {:>p})",
+            self.name,
+            self.file_offset,
+            self.start,
+            self.size,
+            format!("{:?}", self.section_type),
+            self
+        )
     }
 }

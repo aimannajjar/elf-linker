@@ -23,3 +23,4 @@ impl InputObject {
         InputObject { reader, sections: Vec::new(), symbols: Vec::new() }
     }
 }
+

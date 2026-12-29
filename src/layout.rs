@@ -1,11 +1,6 @@
 use indexmap::IndexMap;
 
 use crate::context::{InputSectionId, LinkContext};
-use crate::{
-    elf::{header::ElfHeader, segment::ElfProgramHeader},
-    script::{BuildStep, Expression, InputRule, Location, Script},
-    utils,
-};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LayoutError {
@@ -37,8 +32,25 @@ pub(crate) struct Layout {
     pub(crate) segments: IndexMap<String, Segment>,
 }
 
-impl Layout {
-    pub(crate) const HEADER_SIZE: u64 =
-        size_of::<ElfHeader>() as u64 + 6 * size_of::<ElfProgramHeader>() as u64;
+impl Segment {
+    pub(crate) fn resolve_sections(&mut self, context: &mut LinkContext) {
+        let mut counter = self.start;
+        for section_id in &self.input_sections {
+            let section = context
+                .input_sections
+                .get_mut(section_id)
+                .expect("BUG: unexpected collection mutation");
+            section.start = counter;
+            counter += section.size;
 
+            // resolve symbols for this section
+            for symbol_id in &section.symbols {
+                let symbol = context
+                    .symbols
+                    .get_mut(symbol_id)
+                    .expect("BUG: unexpected collection mutation");
+                symbol.value += self.start;
+            }
+        }
+    }
 }

@@ -5,7 +5,13 @@ mod section;
 mod segment;
 mod symbol;
 
+use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+use std::{fmt, mem};
+
 use indexmap::IndexMap;
+use indexmap::map::Entry;
 
 use crate::LinkerError;
 use crate::parsed::ParsedInputObject;
@@ -17,18 +23,29 @@ pub(crate) use section::{InputSection, InputSectionId};
 pub(crate) use segment::Segment;
 pub(crate) use symbol::{Symbol, SymbolId};
 
+#[derive(Debug, thiserror::Error)]
+pub enum ContextError {
+    #[error("multiple definitions found for symbol: '{}'" , .0)]
+    MultipleSymbolDefinitions(String),
+}
+
+enum ResolverResult {
+    First,
+    Second,
+}
+
 #[derive(Default)]
 pub(crate) struct LinkContext {
-    input_objects: Vec<InputObject>,
-    input_sections: IndexMap<InputSectionId, InputSection>,
-    symbols: IndexMap<SymbolId, Symbol>,
-    relocations: IndexMap<InputSectionId, Vec<Relocation>>,
-    segments: IndexMap<String, Segment>,
-    entry: Option<String>,
+    pub(crate) input_objects: Vec<InputObject>,
+    pub(crate) input_sections: IndexMap<InputSectionId, InputSection>,
+    pub(crate) symbols: IndexMap<SymbolId, Symbol>,
+    pub(crate) relocations: IndexMap<InputSectionId, Vec<Relocation>>,
+    pub(crate) segments: IndexMap<String, Segment>,
+    pub(crate) entry: Option<String>,
 
     // hash tables to facilitate lookups by name
     pub(crate) input_sections_table: IndexMap<String, Vec<InputSectionId>>,
-    pub(crate) symbol_table: IndexMap<String, Vec<SymbolId>>,
+    pub(crate) symbol_table: IndexMap<String, SymbolId>,
 }
 
 impl LinkContext {
@@ -37,16 +54,28 @@ impl LinkContext {
         self.input_sections.insert(section_id, section);
     }
 
-    fn add_symbol(&mut self, id: SymbolId, symbol: Symbol) {
-        self.symbol_table.entry(symbol.name.clone()).or_default().push(id);
-        self.symbols.insert(id, symbol);
+    fn add_symbol(&mut self, id: SymbolId, symbol: Symbol) -> Result<(), ContextError> {
+        if self.symbol_table.contains_key(&symbol.name) {
+            let first = self.symbol(self.symbol_table[&symbol.name]);
+            if let ResolverResult::Second = Self::resolve_duplicates(first, &symbol)? {
+                self.symbol_table.insert(symbol.name.clone(), id);
+                self.symbols.insert(id, symbol);
+            }
+        } else {
+            self.symbol_table.insert(symbol.name.clone(), id);
+            self.symbols.insert(id, symbol);
+        }
+        Ok(())
     }
 
     fn add_relocation(&mut self, section_id: InputSectionId, relocation: Relocation) {
         self.relocations.entry(section_id).or_default().push(relocation);
     }
 
-    pub(crate) fn add_input_object(&mut self, object: ParsedInputObject) -> InputObjectId {
+    pub(crate) fn add_input_object(
+        &mut self,
+        object: ParsedInputObject,
+    ) -> Result<InputObjectId, ContextError> {
         let object_id = InputObjectId::new(self.input_objects.len());
         let mut context_object = InputObject::new(object.source);
 
@@ -64,7 +93,11 @@ impl LinkContext {
             let mut symbol: Symbol = symbol.into();
             symbol.section = section;
             context_object.symbols.push(symbol_id);
-            self.add_symbol(symbol_id, symbol);
+
+            if let Some(section_id) = section {
+                self.section_mut(section_id).add_symbol(symbol_id);
+            }
+            self.add_symbol(symbol_id, symbol)?;
         }
 
         for relocation in object.relocations {
@@ -76,7 +109,7 @@ impl LinkContext {
         }
 
         self.input_objects.push(context_object);
-        object_id
+        Ok(object_id)
     }
 
     pub(crate) fn section_mut(&mut self, section_id: InputSectionId) -> &mut InputSection {
@@ -86,6 +119,152 @@ impl LinkContext {
     }
 
     pub(crate) fn section(&self, section_id: InputSectionId) -> &InputSection {
-        self.input_sections.get(&section_id).expect("invalid InputSectionId for this LinkContext")
+        self.input_sections.get(&section_id).expect("invalid InputSectionId for current context")
+    }
+
+    pub(crate) fn symbol(&self, symbol_id: SymbolId) -> &Symbol {
+        self.symbols.get(&symbol_id).expect("invalid SymbolId for current context")
+    }
+
+    pub(crate) fn symbol_mut(&mut self, symbol_id: SymbolId) -> &mut Symbol {
+        self.symbols.get_mut(&symbol_id).expect("invalid SymbolId for current context")
+    }
+
+    fn resolve_duplicates<'a>(
+        first: &'a Symbol,
+        second: &'a Symbol,
+    ) -> Result<ResolverResult, ContextError> {
+        type ResolutionFn =
+            for<'a> fn(&'a Symbol, &'a Symbol) -> Result<ResolverResult, ContextError>;
+
+        static VTABLE: LazyLock<HashMap<SymbolDefFlags, ResolutionFn>> = LazyLock::new(|| {
+            let mut map = HashMap::new();
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::COMMON | SymbolDefFlags::COMMON,
+                    LinkContext::resolve_two_commons as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::COMMON | SymbolDefFlags::UNDEFINED,
+                    LinkContext::resolve_using_common as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::DEFINED | SymbolDefFlags::UNDEFINED,
+                    LinkContext::resolve_using_defined as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::UNDEFINED | SymbolDefFlags::UNDEFINED,
+                    LinkContext::resolve_two_undefined as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::DEFINED | SymbolDefFlags::DEFINED,
+                    LinkContext::resolve_two_defined as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            assert!(
+                map.insert(
+                    SymbolDefFlags::DEFINED | SymbolDefFlags::COMMON,
+                    LinkContext::resolve_using_defined as ResolutionFn,
+                )
+                .is_none()
+            );
+
+            map
+        });
+
+        let combined = (&first).flags | (&second).flags;
+        let resolver = VTABLE.get(&combined).expect("BUG: resolver undefined");
+
+        resolver(first, second)
+    }
+
+    fn resolve_two_commons<'a>(
+        first: &'a Symbol,
+        second: &'a Symbol,
+    ) -> Result<ResolverResult, ContextError> {
+        assert!(first.is_common() && second.is_common());
+        if second.size > first.size {
+            Ok(ResolverResult::Second)
+        } else {
+            Ok(ResolverResult::First)
+        }
+    }
+
+    fn resolve_two_undefined<'a>(
+        first: &'a Symbol,
+        _second: &'a Symbol,
+    ) -> Result<ResolverResult, ContextError> {
+        assert!(first.is_undefined() && _second.is_undefined());
+        Ok(ResolverResult::First)
+    }
+
+    fn resolve_two_defined<'a>(
+        first: &'a Symbol,
+        second: &'a Symbol,
+    ) -> Result<ResolverResult, ContextError> {
+        assert!(first.is_defined() && second.is_defined());
+        Err(ContextError::MultipleSymbolDefinitions(first.name.clone()))
+    }
+
+    fn resolve_using_defined<'a>(
+        first: &'a Symbol,
+        second: &'a Symbol,
+    ) -> Result<ResolverResult, ContextError> {
+        assert!(first.is_defined() != second.is_defined());
+        if second.is_defined() { Ok(ResolverResult::Second) } else { Ok(ResolverResult::First) }
+    }
+
+    fn resolve_using_common<'a>(
+        first: &'a Symbol,
+        second: &'a Symbol,
+    ) -> Result<ResolverResult, ContextError> {
+        assert!(first.is_common() != second.is_common());
+        if second.is_common() { Ok(ResolverResult::Second) } else { Ok(ResolverResult::First) }
+    }
+}
+
+impl fmt::Display for LinkContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "[LinkContext]")?;
+        for (i, object) in self.input_objects.iter().enumerate() {
+            writeln!(f, "------------ Input Object: {} --------------", i)?;
+
+            writeln!(f, "SECTIONS")?;
+            writeln!(f, "{}", InputSection::display_header())?;
+            for section_id in &object.sections {
+                let section = self.section(*section_id);
+                writeln!(f, "{}", section)?;
+            }
+
+            writeln!(f, "\nSYMBOLS")?;
+            writeln!(f, "{}", Symbol::display_header())?;
+            for symbol_id in &object.symbols {
+                let symbol = self.symbol(*symbol_id);
+                writeln!(f, "{}", symbol)?;
+            }
+
+        }
+
+
+        Ok(())
     }
 }

@@ -21,11 +21,12 @@ pub(crate) struct ParsedSymbol {
     pub(crate) flags: SymbolDefFlags,
 }
 
-#[derive(Debug, Hash, Eq, PartialEq)]
+#[derive(Debug, Default, Hash, Eq, PartialEq, Clone, Copy)]
 pub(crate) struct SymbolDefFlags(u32);
 
-#[derive(Debug, Hash, Eq, PartialEq, Clone, Copy)]
+#[derive(Debug, Default, Hash, Eq, PartialEq, Clone, Copy)]
 pub(crate) enum SymbolType {
+    #[default]
     NoType,
     Object,
     Function,
@@ -57,9 +58,18 @@ impl SymbolDefFlags {
         self.contains(Self::DEFINED)
     }
 
+    pub(crate) fn is_undefined(&self) -> bool {
+        self.contains(Self::UNDEFINED)
+    }
+
+    pub(crate) fn is_common(&self) -> bool {
+        self.contains(Self::COMMON)
+    }
+
     pub(crate) fn contains(&self, flags: SymbolDefFlags) -> bool {
         self.0 & flags.0 != 0
     }
+
 }
 
 impl BitOrAssign for SymbolDefFlags {
