@@ -11,6 +11,13 @@ use crate::{
 #[derive(Hash, Eq, PartialEq, Clone, Copy, Debug)]
 pub(crate) struct InputSectionId(pub(super) InputObjectId, pub(super) u16 /* section index */);
 
+
+impl InputSectionId {
+    pub(crate) fn object_id(&self) -> InputObjectId {
+        self.0
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct InputSection {
     pub(crate) index: u16,

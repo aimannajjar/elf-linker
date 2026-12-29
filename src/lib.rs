@@ -1,14 +1,14 @@
 mod archive;
 mod context;
 mod elf;
+pub(crate) mod executable;
 pub(crate) mod layout;
 pub mod library;
 pub(crate) mod parsed;
 pub(crate) mod script;
+pub(crate) mod serializer;
 pub(crate) mod types;
 mod utils;
-pub(crate) mod executable;
-pub(crate) mod serializer;
 
 use std::fs::File;
 use std::io::{self, BufReader, Read};
@@ -17,6 +17,8 @@ use std::path::PathBuf;
 use anyhow::Result;
 
 use crate::context::LinkContext;
+use crate::elf::segment::ElfProgramHeader;
+use crate::executable::Executable;
 use crate::parsed::ParsedInputObject;
 use crate::parsed::error::ParseObjectError;
 
@@ -92,14 +94,15 @@ impl Linker {
         // Run script
         let mut layout = script.build_layout(&self.context)?;
 
-        // resolve sections and their symbols
-        layout.segments.iter_mut().for_each(|(_, segment)| {
+        // resolve segments offsets, their sections and symbols
+        layout.segments.iter_mut().for_each(|(name, segment)| {
+            log::debug!("resolving contents of segment: {}", name);
             segment.resolve_sections(&mut self.context);
         });
 
-
         log::debug!("{}", self.context);
 
+        Executable::write_object("./a.out".into(), layout, &mut self.context)?;
 
         // --------------------
         // Read in libraries
@@ -142,6 +145,7 @@ impl Linker {
         // output_object.write_object("./a.out".into())?;
 
         // Ok(output_object)
-        todo!()
+        // todo!()
+        Ok(())
     }
 }

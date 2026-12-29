@@ -1,6 +1,9 @@
 use indexmap::IndexMap;
 
-use crate::{context::{InputSectionId, LinkContext}, types::SegmentFlags};
+use crate::{
+    context::{InputSectionId, LinkContext},
+    types::SegmentFlags,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LayoutError {
@@ -44,6 +47,7 @@ impl Segment {
                 .expect("BUG: unexpected collection mutation");
             section.start = counter;
             counter += section.size;
+            log::debug!("resolved section {:?} start to {}", section_id, section.start);
 
             // resolve symbols for this section
             for symbol_id in &section.symbols {
@@ -51,6 +55,13 @@ impl Segment {
                     .symbols
                     .get_mut(symbol_id)
                     .expect("BUG: unexpected collection mutation");
+
+                log::debug!(
+                    "resolved symbol {:?} value from {} to {}",
+                    symbol_id,
+                    symbol.value,
+                    symbol.value + self.start
+                );
                 symbol.value += self.start;
             }
         }

@@ -1,14 +1,21 @@
 use std::{
     fs::File,
-    io::{self, Write, Seek, BufWriter},
+    io::{self, BufWriter, Read, Seek, SeekFrom, Write},
     path::PathBuf,
 };
 
 use indexmap::IndexMap;
 
-use crate::{context::LinkContext, elf::{header::ElfHeader, segment::ElfProgramHeader}, layout::Layout, serializer::{FileHeaderBuilder, ProgramHeaderBuilder}, utils::{self, Endianness}};
+use crate::{
+    context::LinkContext,
+    elf::{header::ElfHeader, segment::ElfProgramHeader},
+    layout::Layout,
+    parsed::relocation::RelocationType,
+    serializer::{FileHeaderBuilder, ProgramHeaderBuilder},
+    utils::{self, Endianness},
+};
 
-struct Executable {}
+pub(crate) struct Executable {}
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ExecutableError {
@@ -20,28 +27,39 @@ pub(crate) enum ExecutableError {
 
     #[error("executable entry symbol is not found or is undefined")]
     EntryUndefined(String),
+
+    #[error("section size in header larger than actual content")]
+    SectionSizeDiscrapency,
+
+    #[error("failed to apply a relocation: unresolved symbol")]
+    SymbolUnresolved,
+
+    #[error("BUG: source section not set")]
+    NoSource,
 }
 
 impl Executable {
     pub(crate) fn write_object(
         path: PathBuf,
         layout: Layout,
-        context: &LinkContext,
+        context: &mut LinkContext,
     ) -> Result<(), ExecutableError> {
         let mut file = BufWriter::new(File::create(path)?);
-        let entry_ident = layout.entry.as_ref().ok_or(ExecutableError::EntryNotSet)?;
 
+        // Resolve entry symbol
+        let entry_ident = layout.entry.as_ref().ok_or(ExecutableError::EntryNotSet)?;
         let entry_symbol = context
             .symbol_table
             .get(entry_ident)
             .ok_or_else(|| ExecutableError::EntryUndefined(entry_ident.clone()))?;
 
-        let entry_symbol = context.symbol(*entry_symbol);
+        let entry_symbol = context.symbol(entry_symbol);
         if !entry_symbol.is_defined() {
             return Err(ExecutableError::EntryUndefined(entry_ident.clone()));
         }
         log::debug!("entry symbol is at 0x{:08X}", entry_symbol.value);
 
+        // Write File Header
         file.write_all(
             &FileHeaderBuilder::new()
                 .entry(entry_symbol.value)
@@ -49,94 +67,84 @@ impl Executable {
                 .build(Endianness::Little),
         )?;
 
-        let offset_counter =
-            size_of::<ElfHeader>() + size_of::<ElfProgramHeader>() * layout.segments.len();
-        let mut offset_counter = offset_counter as u64;
-
-        let mut output_sections = IndexMap::new();
-
+        // Write Program Headers
         for segment in layout.segments.values() {
             if segment.size == 0 {
                 continue;
             }
 
-            let page_offset = segment.start & (ElfProgramHeader::ALIGN - 1);
-            offset_counter = utils::align_up(offset_counter, ElfProgramHeader::ALIGN) | page_offset;
-
-            log::debug!("Inserting segment name '{}' offset {}", segment.name, offset_counter);
+            log::debug!("inserting segment name '{}' offset {}", segment.name, segment.offset);
 
             let ph = ProgramHeaderBuilder::new()
                 .addr(segment.start)
                 .flags(segment.flags)
-                .offset(offset_counter)
+                .offset(segment.offset)
                 .mem_size(segment.size)
                 .file_size(segment.size)
                 .build(Endianness::Little);
 
-
-            let sections = output_sections.entry(offset_counter).or_default();
-
-            offset_counter += segment.size();
             file.write_all(&ph)?;
         }
 
-        for (offset, sections) in output_sections {
-            file.seek(SeekFrom::Start(offset))?;
-            for output_section in sections {
-                for input_section in &output_section.inner_sections {
-                    let obj: Rc<InputObject> =
-                        input_section.source().upgrade().ok_or(LoadableObjectError::NoSource)?;
+        for segment in layout.segments.values() {
+            file.seek(SeekFrom::Start(segment.offset))?;
 
-                    let mut obj = obj.inner.borrow_mut();
-                    let reader = obj.reader.as_mut().ok_or(LoadableObjectError::NoSource)?;
+            for section_id in &segment.input_sections {
+                let input_section = context
+                    .input_sections
+                    .get(section_id)
+                    .expect("Invalid InputSectionId for this context");
 
-                    reader.seek(SeekFrom::Start(input_section.file_offset()))?;
-                    log::debug!("about to write at position: 0x{:08X}", file.stream_position()?);
-                    let mut section_content = vec![0u8; input_section.size() as usize];
-                    reader.read_exact(&mut section_content[..input_section.size() as usize])?;
+                let reader = &mut context
+                    .input_objects
+                    .get_mut(section_id.object_id().index())
+                    .expect("invalid InputObjectId for this context")
+                    .reader;
 
-                    // apply relocations
-                    if let Some(rel_tbl) = obj.relocations.get(&input_section.section_no) {
-                        for rel in rel_tbl {
-                            let sym =
-                                rel.symbol.as_ref().ok_or(LoadableObjectError::SymbolUnresolved)?;
+                reader.seek_relative(input_section.file_offset as i64)?;
+                let mut section_content = vec![0u8; input_section.size as usize];
+                reader.read_exact(&mut section_content[..input_section.size as usize])?;
 
-                            log::debug!(
-                                "applying patch: SYM VALUE {:08X}; ADDEND: {}; OFFSET: {:08X}",
-                                sym.value(),
-                                rel.addend,
-                                rel.offset
-                            );
+                // apply relocations
+                if let Some(relocations) = context.relocations.get(section_id) {
+                    for rel in relocations {
+                        let sym = context.symbol(&rel.symbol);
 
-                            let p = (input_section.address() + rel.offset) as i64;
-                            let a = rel.addend;
-                            let s = sym.value() as i64;
+                        log::debug!(
+                            "applying patch: SYM VALUE {:08X}; ADDEND: {}; OFFSET: {:08X}",
+                            sym.value,
+                            rel.addend,
+                            rel.offset
+                        );
 
-                            match rel.relocation_type {
-                                RelocationType::Relative32 => {
-                                    let patch = s + a - p;
-                                    let patch = patch as u32;
-                                    section_content[rel.offset as usize..rel.offset as usize + 4]
-                                        .copy_from_slice(&patch.to_le_bytes());
-                                }
-                                RelocationType::Direct64 => {
-                                    let patch = s + a;
-                                    let patch = patch as u32;
-                                    section_content[rel.offset as usize..rel.offset as usize + 4]
-                                        .copy_from_slice(&patch.to_le_bytes());
-                                }
-                                _ => todo!("non PC32 rela is still WIP"),
+                        let p = (input_section.start + rel.offset) as i64;
+                        let a = rel.addend;
+                        let s = sym.value as i64;
+
+                        match rel.relocation_type {
+                            RelocationType::Relative32 => {
+                                let patch = s + a - p;
+                                let patch = patch as u32;
+                                section_content[rel.offset as usize..rel.offset as usize + 4]
+                                    .copy_from_slice(&patch.to_le_bytes());
                             }
+                            RelocationType::Direct64 => {
+                                let patch = s + a;
+                                let patch = patch as u32;
+                                section_content[rel.offset as usize..rel.offset as usize + 4]
+                                    .copy_from_slice(&patch.to_le_bytes());
+                            }
+                            _ => todo!("non PC32 rela is still WIP"),
                         }
                     }
-
-                    let n = file.write(&section_content[..input_section.size() as usize])?;
-                    file.flush()?;
-                    if n < input_section.size() as usize {
-                        return Err(LoadableObjectError::SectionSizeDiscrapency);
-                    }
-                    log::debug!("wrote {} bytes from section {}", n, input_section.name());
                 }
+
+                let n = file.write(&section_content[..input_section.size as usize])?;
+                file.flush()?;
+                if n < input_section.size as usize {
+                    return Err(ExecutableError::SectionSizeDiscrapency);
+                }
+                log::debug!("wrote {} bytes from section {}", n, input_section.name);
             }
         }
 

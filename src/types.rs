@@ -3,7 +3,7 @@ use std::ops::{BitOr, BitOrAssign};
 
 use crate::parsed::section::SectionFlags;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
 pub(crate) struct SegmentFlags(u32);
 
 impl SegmentFlags {

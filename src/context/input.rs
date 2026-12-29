@@ -1,8 +1,6 @@
 use std::{fs::File, io::BufReader};
 
-use indexmap::IndexMap;
-
-use crate::context::{InputSectionId, Relocation, SymbolId};
+use crate::context::{InputSectionId, SymbolId};
 
 #[derive(Default, Eq, PartialEq, Hash, Debug, Clone, Copy)]
 pub(crate) struct InputObjectId(usize);
@@ -11,9 +9,13 @@ impl InputObjectId {
     pub(crate) fn new(id: usize) -> Self {
         Self(id)
     }
+
+    pub(crate) fn index(&self) -> usize {
+        self.0
+    }
 }
 pub(crate) struct InputObject {
-    reader: BufReader<File>,
+    pub(crate) reader: BufReader<File>,
     pub(crate) sections: Vec<InputSectionId>,
     pub(crate) symbols: Vec<SymbolId>,
 }

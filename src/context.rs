@@ -5,17 +5,15 @@ mod section;
 mod segment;
 mod symbol;
 
-use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::fmt;
+use std::fs::File;
 use std::sync::LazyLock;
-use std::{fmt, mem};
+use std::{collections::HashMap, io::BufReader};
 
 use indexmap::IndexMap;
-use indexmap::map::Entry;
 
-use crate::LinkerError;
 use crate::parsed::ParsedInputObject;
-use crate::parsed::symbol::{SymbolDefFlags, SymbolType};
+use crate::parsed::symbol::SymbolDefFlags;
 
 pub(crate) use input::{InputObject, InputObjectId};
 pub(crate) use relocation::Relocation;
@@ -50,13 +48,14 @@ pub(crate) struct LinkContext {
 
 impl LinkContext {
     fn add_input_section(&mut self, section_id: InputSectionId, section: InputSection) {
+        log::debug!("adding input section: {}", &section.name);
         self.input_sections_table.entry(section.name.clone()).or_default().push(section_id);
         self.input_sections.insert(section_id, section);
     }
 
     fn add_symbol(&mut self, id: SymbolId, symbol: Symbol) -> Result<(), ContextError> {
         if self.symbol_table.contains_key(&symbol.name) {
-            let first = self.symbol(self.symbol_table[&symbol.name]);
+            let first = self.symbol(&self.symbol_table[&symbol.name]);
             if let ResolverResult::Second = Self::resolve_duplicates(first, &symbol)? {
                 self.symbol_table.insert(symbol.name.clone(), id);
                 self.symbols.insert(id, symbol);
@@ -103,8 +102,7 @@ impl LinkContext {
         for relocation in object.relocations {
             let section_id = InputSectionId(object_id, relocation.section_index);
             let symbol_id = SymbolId::ObjectSymbol(object_id, relocation.symbol_index);
-            let relocation = relocation.into();
-            context_object.symbols.push(symbol_id);
+            let relocation = Relocation::from_parsed(relocation, symbol_id);
             self.add_relocation(section_id, relocation);
         }
 
@@ -118,16 +116,12 @@ impl LinkContext {
             .expect("invalid InputSectionId for this LinkContext")
     }
 
-    pub(crate) fn section(&self, section_id: InputSectionId) -> &InputSection {
-        self.input_sections.get(&section_id).expect("invalid InputSectionId for current context")
+    pub(crate) fn section(&self, section_id: &InputSectionId) -> &InputSection {
+        self.input_sections.get(section_id).expect("invalid InputSectionId for current context")
     }
 
-    pub(crate) fn symbol(&self, symbol_id: SymbolId) -> &Symbol {
-        self.symbols.get(&symbol_id).expect("invalid SymbolId for current context")
-    }
-
-    pub(crate) fn symbol_mut(&mut self, symbol_id: SymbolId) -> &mut Symbol {
-        self.symbols.get_mut(&symbol_id).expect("invalid SymbolId for current context")
+    pub(crate) fn symbol(&self, symbol_id: &SymbolId) -> &Symbol {
+        self.symbols.get(symbol_id).expect("invalid SymbolId for current context")
     }
 
     fn resolve_duplicates<'a>(
@@ -240,6 +234,26 @@ impl LinkContext {
         assert!(first.is_common() != second.is_common());
         if second.is_common() { Ok(ResolverResult::Second) } else { Ok(ResolverResult::First) }
     }
+
+    pub(crate) fn object_mut(&mut self, object_id: InputObjectId) -> &mut InputObject {
+        self.input_objects
+            .get_mut(object_id.index())
+            .expect("InputObjectId invalid for current context")
+    }
+
+    pub(crate) fn object(&self, object_id: InputObjectId) -> &InputObject {
+        self.input_objects
+            .get(object_id.index())
+            .expect("InputObjectId invalid for current context")
+    }
+
+    pub(crate) fn object_reader(&mut self, object_id: &InputObjectId) -> &mut BufReader<File> {
+        let obj = self
+            .input_objects
+            .get_mut(object_id.index())
+            .expect("InputObjectId invalid for current context");
+        &mut obj.reader
+    }
 }
 
 impl fmt::Display for LinkContext {
@@ -251,14 +265,14 @@ impl fmt::Display for LinkContext {
             writeln!(f, "SECTIONS")?;
             writeln!(f, "{}", InputSection::display_header())?;
             for section_id in &object.sections {
-                let section = self.section(*section_id);
+                let section = self.section(section_id);
                 writeln!(f, "{}", section)?;
             }
 
             writeln!(f, "\nSYMBOLS")?;
             writeln!(f, "{}", Symbol::display_header())?;
             for symbol_id in &object.symbols {
-                let symbol = self.symbol(*symbol_id);
+                let symbol = self.symbol(symbol_id);
                 writeln!(f, "{}", symbol)?;
             }
         }

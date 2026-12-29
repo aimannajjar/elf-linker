@@ -75,7 +75,7 @@ impl Script {
         let mut segments = IndexMap::new();
         let mut link_symbols = IndexMap::new();
         let mut entry = None;
-        let mut location_counter = 0u64;
+        let mut location_counter = 0u64; /* for memory addresses */
         for step in self.steps {
             log::debug!("Executing build step: {:?}", step);
             match step {
@@ -96,6 +96,8 @@ impl Script {
                             return Err(LayoutError::SegmentInvalidLocation);
                         }
                     };
+
+                    log::debug!("defined new segment {} with start {}", name, start);
                     // TODO: do we need a map
                     segments.insert(
                         name.clone(),
@@ -111,11 +113,17 @@ impl Script {
                 }
                 BuildStep::DefineSection(definition) => {
                     let (_, segment) = segments.last_mut().ok_or(LayoutError::NoSegments)?;
-                    let mut patterns =
-                        definition.rules.into_iter().map(|InputRule::MergeSections(pat)| pat);
 
                     for (name, ids) in &context.input_sections_table {
-                        if patterns.any(|pat| name.starts_with(&pat)) {
+                        let mut pat_iter =
+                            definition.rules.iter().map(|InputRule::MergeSections(pat)| pat);
+
+                        if pat_iter.any(|pat| name.starts_with(pat)) {
+                            log::debug!(
+                                "including {} section(s) in segment {}",
+                                ids.len(),
+                                segment.name
+                            );
                             segment.input_sections.extend(ids.iter().copied());
                         }
                     }
@@ -124,7 +132,7 @@ impl Script {
                         .input_sections
                         .iter()
                         .map(|section_id| {
-                            let section = context.section(*section_id);
+                            let section = context.section(section_id);
                             (section.size, section.flags)
                         })
                         .reduce(|acc, sec| {
@@ -136,6 +144,8 @@ impl Script {
                     if let Some((total_sz, or_flags)) = acc {
                         segment.size += total_sz;
                         segment.flags |= or_flags.into();
+                        log::debug!("expanded segment {} size to {}", segment.name, segment.size);
+                        log::debug!("expanded segment {} flags to {}", segment.name, segment.flags);
                     }
                 }
                 BuildStep::UpdateCounter(expr) => {
@@ -144,6 +154,19 @@ impl Script {
                 }
             };
         }
+
+        // compute file offsets
+        let mut offset_counter = header_size;
+
+        segments.iter_mut().for_each(|(_, segment)| {
+            //file offset must be congruent modulo align with start
+            let page_offset = segment.start & (ElfProgramHeader::ALIGN - 1);
+            offset_counter = utils::align_up(offset_counter, ElfProgramHeader::ALIGN) | page_offset;
+            log::debug!("computed segment {} file offset to {}", segment.name, offset_counter);
+            segment.offset = offset_counter;
+            offset_counter += segment.size;
+        });
+
         Ok(Layout { entry, link_symbols, segments })
     }
 
