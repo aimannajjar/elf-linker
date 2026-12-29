@@ -144,6 +144,7 @@ impl Script {
                     if let Some((total_sz, or_flags)) = acc {
                         segment.size += total_sz;
                         segment.flags |= or_flags.into();
+                        location_counter += total_sz;
                         log::debug!("expanded segment {} size to {}", segment.name, segment.size);
                         log::debug!("expanded segment {} flags to {}", segment.name, segment.flags);
                     }
@@ -159,7 +160,7 @@ impl Script {
         let mut offset_counter = header_size;
 
         segments.iter_mut().for_each(|(_, segment)| {
-            //file offset must be congruent modulo align with start
+            //file offset must be congruent modulo alignment with start
             let page_offset = segment.start & (ElfProgramHeader::ALIGN - 1);
             offset_counter = utils::align_up(offset_counter, ElfProgramHeader::ALIGN) | page_offset;
             log::debug!("computed segment {} file offset to {}", segment.name, offset_counter);

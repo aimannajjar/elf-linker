@@ -101,7 +101,7 @@ impl Executable {
                     .expect("invalid InputObjectId for this context")
                     .reader;
 
-                reader.seek_relative(input_section.file_offset as i64)?;
+                reader.seek(SeekFrom::Start(input_section.file_offset))?;
                 let mut section_content = vec![0u8; input_section.size as usize];
                 reader.read_exact(&mut section_content[..input_section.size as usize])?;
 
