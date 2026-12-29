@@ -7,6 +7,8 @@ pub(crate) mod parsed;
 pub(crate) mod script;
 pub(crate) mod types;
 mod utils;
+pub(crate) mod executable;
+pub(crate) mod serializer;
 
 use std::fs::File;
 use std::io::{self, BufReader, Read};
@@ -96,8 +98,7 @@ impl Linker {
         });
 
 
-
-        println!("{}", self.context);
+        log::debug!("{}", self.context);
 
 
         // --------------------

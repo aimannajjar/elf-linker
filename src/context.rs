@@ -261,9 +261,7 @@ impl fmt::Display for LinkContext {
                 let symbol = self.symbol(*symbol_id);
                 writeln!(f, "{}", symbol)?;
             }
-
         }
-
 
         Ok(())
     }

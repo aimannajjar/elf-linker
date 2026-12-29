@@ -4,7 +4,6 @@ mod loadable;
 mod parser;
 pub(crate) mod relocation;
 pub(crate) mod section;
-mod serializer;
 pub(crate) mod symbol;
 
 pub(crate) use input::ParsedInputObject;

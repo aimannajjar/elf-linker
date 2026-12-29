@@ -1,6 +1,6 @@
 use indexmap::IndexMap;
 
-use crate::context::{InputSectionId, LinkContext};
+use crate::{context::{InputSectionId, LinkContext}, types::SegmentFlags};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LayoutError {
@@ -20,9 +20,11 @@ pub(crate) struct SegmentSpec {
 }
 
 pub(crate) struct Segment {
+    pub(crate) name: String,
     pub(crate) start: u64,
     pub(crate) size: u64,
     pub(crate) offset: u64, /* file offset */
+    pub(crate) flags: SegmentFlags,
     pub(crate) input_sections: Vec<InputSectionId>,
 }
 

@@ -1,5 +1,4 @@
-//! This module converts the higher-level abstractions into Elf structures
-
+//! This module converts the higher-level abstractions into low-level ELF structures
 use crate::{
     elf::{header::ElfHeader, section::ElfSectionHeaderEntry, segment::ElfProgramHeader},
     types::SegmentFlags,

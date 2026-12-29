@@ -19,7 +19,7 @@ use crate::{
         error::ParseObjectError,
         input::ParsedSymbol,
         relocation::{ParsedRelocation, RelocationType},
-        section::{ParsedInputSection, SectionType},
+        section::{ParsedInputSection, SectionFlags, SectionType},
         symbol::{SymbolDefFlags, SymbolType},
     },
     utils::Endianness,
@@ -113,10 +113,22 @@ impl<'a> ElfObjectParser<'a> {
             }
         };
 
+        let mut flags = SectionFlags::empty();
+        if section_header.sh_flags() & ElfSectionHeader::SHF_WRITE != 0 {
+            flags |= SectionFlags::WRITE;
+        }
+        if section_header.sh_flags() & ElfSectionHeader::SHF_ALLOC != 0 {
+            flags |= SectionFlags::READ;
+        }
+        if section_header.sh_flags() & ElfSectionHeader::SHF_EXECINSTR != 0 {
+            flags |= SectionFlags::EXEC;
+        }
+
         let section = ParsedInputSection::empty(index, &name, section_type)
             .size(section_header.size())
             .info(section_header.sh_info())
             .file_offset(section_header.offset())
+            .flags(flags)
             .build();
         Ok(section)
     }

@@ -154,6 +154,7 @@ impl SectionFlags {
     pub(crate) const READ: Self = Self(1);
     pub(crate) const ALLOC: Self = Self(1 << 1);
     pub(crate) const WRITE: Self = Self(1 << 2);
+    pub(crate) const EXEC: Self = Self(1 << 3);
 
     pub fn empty() -> Self {
         Self(0)

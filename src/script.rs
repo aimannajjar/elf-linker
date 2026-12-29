@@ -11,6 +11,7 @@ use crate::{
         segment::ElfProgramHeader,
     },
     layout::{Layout, LayoutError, Segment},
+    types::SegmentFlags,
     utils,
 };
 
@@ -95,9 +96,17 @@ impl Script {
                             return Err(LayoutError::SegmentInvalidLocation);
                         }
                     };
+                    // TODO: do we need a map
                     segments.insert(
-                        name,
-                        Segment { start, input_sections: Vec::new(), offset: 0, size: 0 },
+                        name.clone(),
+                        Segment {
+                            name,
+                            start,
+                            input_sections: Vec::new(),
+                            offset: 0,
+                            size: 0,
+                            flags: SegmentFlags::default(),
+                        },
                     );
                 }
                 BuildStep::DefineSection(definition) => {
@@ -111,13 +120,23 @@ impl Script {
                         }
                     }
 
-                    let added_size: u64 = segment
+                    let acc = segment
                         .input_sections
                         .iter()
-                        .map(|section_id| context.section(*section_id).size)
-                        .sum();
+                        .map(|section_id| {
+                            let section = context.section(*section_id);
+                            (section.size, section.flags)
+                        })
+                        .reduce(|acc, sec| {
+                            let (acc_sz, acc_fl) = acc;
+                            let (sz, fl) = sec;
+                            (acc_sz | sz, acc_fl | fl)
+                        });
 
-                    segment.size += added_size;
+                    if let Some((total_sz, or_flags)) = acc {
+                        segment.size += total_sz;
+                        segment.flags |= or_flags.into();
+                    }
                 }
                 BuildStep::UpdateCounter(expr) => {
                     location_counter =

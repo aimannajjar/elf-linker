@@ -55,6 +55,11 @@ impl ElfSectionHeader {
     pub(crate) const SHN_ABS: u16 = 0xFFF1; /* Indicates that the corresponding reference is an absolute value */
     pub(crate) const SHN_COMMON: u16 = 0xFFF2; /* Indicates a symbol that has been declared as a common block (Fortran COMMON or C tentative declaration) */
 
+    /* Section Header Flags */
+    pub(crate) const SHF_WRITE: u64 = 0x1; /* Section contains writable data */
+    pub(crate) const SHF_ALLOC: u64 = 0x2; /* Section is allocated in memory image of program */
+    pub(crate) const SHF_EXECINSTR: u64 = 0x4; /* Section contains executable instructions */
+
     #[inline(always)]
     pub(crate) fn from_reader(
         reader: &mut BufReader<File>,
@@ -71,6 +76,10 @@ impl ElfSectionHeader {
 
     pub(crate) fn sh_info(&self) -> u32 {
         read_u32!(self.entry.sh_info, self.endianness)
+    }
+
+    pub(crate) fn sh_flags(&self) -> u64 {
+        read_u64!(self.entry.sh_flags, self.endianness)
     }
 
     pub(crate) fn offset(&self) -> u64 {
