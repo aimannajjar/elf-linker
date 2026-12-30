@@ -3,7 +3,7 @@
 //! and will correctly account for endianness. However, it is highly
 //! recommended to validate and parse returned data into a higher-level abstraction,
 //! see [crate::parsed::parser::ElfObjectParser] as an example of that.
-
+pub(crate) mod abi;
 pub(crate) mod header;
 pub(crate) mod relocation;
 pub(crate) mod section;

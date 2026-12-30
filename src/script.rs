@@ -6,10 +6,7 @@ use indexmap::IndexMap;
 
 use crate::{
     context::LinkContext,
-    elf::{
-        header::{self, ElfHeader},
-        segment::ElfProgramHeader,
-    },
+    elf::{header::ElfHeader, segment::ElfProgramHeader},
     layout::{Layout, LayoutError, Segment},
     types::SegmentFlags,
     utils,
@@ -22,7 +19,6 @@ pub(crate) mod token;
 
 /// Script mainly indicate how the output linked object should be composed
 #[derive(Debug, Default)]
-#[allow(dead_code)]
 pub(crate) struct Script {
     pub(crate) output_format: Vec<String>,
     pub(crate) output_arch: Option<String>,
@@ -34,7 +30,7 @@ pub(crate) struct Expression(pub(crate) Vec<Location>);
 
 #[derive(Debug)]
 pub(crate) struct SectionDefinition {
-    pub(crate) name: String,
+    pub(crate) _name: String, /* can be used later if we want to output a section table */
     pub(crate) rules: Vec<InputRule>,
 }
 
@@ -72,7 +68,7 @@ impl Script {
         let header_size =
             size_of::<ElfHeader>() as u64 + segments_count * size_of::<ElfProgramHeader>() as u64;
 
-        let mut segments = IndexMap::new();
+        let mut segments = Vec::new();
         let mut link_symbols = IndexMap::new();
         let mut entry = None;
         let mut location_counter = 0u64; /* for memory addresses */
@@ -98,21 +94,17 @@ impl Script {
                     };
 
                     log::debug!("defined new segment {} with start {}", name, start);
-                    // TODO: do we need a map
-                    segments.insert(
-                        name.clone(),
-                        Segment {
-                            name,
-                            start,
-                            input_sections: Vec::new(),
-                            offset: 0,
-                            size: 0,
-                            flags: SegmentFlags::default(),
-                        },
-                    );
+                    segments.push(Segment {
+                        name,
+                        start,
+                        input_sections: Vec::new(),
+                        offset: 0,
+                        size: 0,
+                        flags: SegmentFlags::default(),
+                    });
                 }
                 BuildStep::DefineSection(definition) => {
-                    let (_, segment) = segments.last_mut().ok_or(LayoutError::NoSegments)?;
+                    let segment = segments.last_mut().ok_or(LayoutError::NoSegments)?;
 
                     for (name, ids) in &context.input_sections_table {
                         let mut pat_iter =
@@ -159,7 +151,7 @@ impl Script {
         // compute file offsets
         let mut offset_counter = header_size;
 
-        segments.iter_mut().for_each(|(_, segment)| {
+        segments.iter_mut().for_each(|segment| {
             //file offset must be congruent modulo alignment with start
             let page_offset = segment.start & (ElfProgramHeader::ALIGN - 1);
             offset_counter = utils::align_up(offset_counter, ElfProgramHeader::ALIGN) | page_offset;

@@ -2,23 +2,21 @@
 mod input;
 mod relocation;
 mod section;
-mod segment;
 mod symbol;
 
+use std::collections::HashMap;
 use std::fmt;
-use std::fs::File;
 use std::sync::LazyLock;
-use std::{collections::HashMap, io::BufReader};
 
 use indexmap::IndexMap;
 
-use crate::parsed::ParsedInputObject;
-use crate::parsed::symbol::SymbolDefFlags;
+use crate::layout::Layout;
+use crate::parsed::symbol::{SymbolDefFlags, SymbolType};
+use crate::{layout::Segment, parsed::ParsedInputObject};
 
 pub(crate) use input::{InputObject, InputObjectId};
 pub(crate) use relocation::Relocation;
 pub(crate) use section::{InputSection, InputSectionId};
-pub(crate) use segment::Segment;
 pub(crate) use symbol::{Symbol, SymbolId};
 
 #[derive(Debug, thiserror::Error)]
@@ -38,7 +36,7 @@ pub(crate) struct LinkContext {
     pub(crate) input_sections: IndexMap<InputSectionId, InputSection>,
     pub(crate) symbols: IndexMap<SymbolId, Symbol>,
     pub(crate) relocations: IndexMap<InputSectionId, Vec<Relocation>>,
-    pub(crate) segments: IndexMap<String, Segment>,
+    pub(crate) segments: Vec<Segment>,
     pub(crate) entry: Option<String>,
 
     // hash tables to facilitate lookups by name
@@ -54,6 +52,7 @@ impl LinkContext {
     }
 
     fn add_symbol(&mut self, id: SymbolId, symbol: Symbol) -> Result<(), ContextError> {
+        log::debug!("adding symbol '{}'", symbol.name);
         if self.symbol_table.contains_key(&symbol.name) {
             let first = self.symbol(&self.symbol_table[&symbol.name]);
             if let ResolverResult::Second = Self::resolve_duplicates(first, &symbol)? {
@@ -108,6 +107,30 @@ impl LinkContext {
 
         self.input_objects.push(context_object);
         Ok(object_id)
+    }
+
+    pub(crate) fn add_layout(&mut self, layout: Layout) -> Result<(), ContextError> {
+        self.segments = layout.segments;
+        self.entry = layout.entry;
+        layout
+            .link_symbols
+            .into_iter()
+            .map(|(name, value)| {
+                (
+                    SymbolId::LinkerSymbol(value),
+                    Symbol {
+                        name,
+                        value,
+                        _alignment: 0,
+                        symbol_type: SymbolType::NoType,
+                        flags: SymbolDefFlags::ABSOLUTE,
+                        size: 0,
+                        section: None,
+                    },
+                )
+            })
+            .map(|(id, symbol)| self.add_symbol(id, symbol))
+            .collect::<Result<_, _>>()
     }
 
     pub(crate) fn section_mut(&mut self, section_id: InputSectionId) -> &mut InputSection {
@@ -234,26 +257,6 @@ impl LinkContext {
         assert!(first.is_common() != second.is_common());
         if second.is_common() { Ok(ResolverResult::Second) } else { Ok(ResolverResult::First) }
     }
-
-    pub(crate) fn object_mut(&mut self, object_id: InputObjectId) -> &mut InputObject {
-        self.input_objects
-            .get_mut(object_id.index())
-            .expect("InputObjectId invalid for current context")
-    }
-
-    pub(crate) fn object(&self, object_id: InputObjectId) -> &InputObject {
-        self.input_objects
-            .get(object_id.index())
-            .expect("InputObjectId invalid for current context")
-    }
-
-    pub(crate) fn object_reader(&mut self, object_id: &InputObjectId) -> &mut BufReader<File> {
-        let obj = self
-            .input_objects
-            .get_mut(object_id.index())
-            .expect("InputObjectId invalid for current context");
-        &mut obj.reader
-    }
 }
 
 impl fmt::Display for LinkContext {
@@ -275,6 +278,38 @@ impl fmt::Display for LinkContext {
                 let symbol = self.symbol(symbol_id);
                 writeln!(f, "{}", symbol)?;
             }
+
+            writeln!(f, "\nRELOCATIONS")?;
+            writeln!(f, "{:<20} {:<8} {:<15} {:<20}", "SECTION", "OFFSET", "TYPE", "SYMBOL")?;
+            for (section_id, relocations) in &self.relocations {
+                let section = self.section(section_id);
+                for relocation in relocations {
+                    let symbol = self.symbol(&relocation.symbol);
+                    writeln!(
+                        f,
+                        "{:<20} {:08X} {:<15} {:<20}",
+                        section.name,
+                        relocation.offset,
+                        format!("{:?}", relocation.relocation_type),
+                        symbol.name,
+                    )?;
+                }
+            }
+        }
+
+        writeln!(f, "\n------------ Linked Image --------------")?;
+
+        writeln!(f, "SEGMENTS")?;
+        writeln!(f, "{}", Segment::display_header())?;
+        for segment in &self.segments {
+            writeln!(f, "{}", segment)?;
+        }
+
+        writeln!(f, "\nSYMBOLS")?;
+        writeln!(f, "{}", Symbol::display_header())?;
+        for (_, symbol_id) in &self.symbol_table {
+            let symbol = self.symbol(symbol_id);
+            writeln!(f, "{}", symbol)?;
         }
 
         Ok(())

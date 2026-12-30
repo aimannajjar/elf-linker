@@ -1,7 +1,5 @@
+use std::fs::File;
 use std::io::BufReader;
-use std::{fmt::Display, fs::File};
-
-use indexmap::IndexMap;
 
 pub(crate) use super::relocation::ParsedRelocation;
 pub(crate) use super::section::{ParsedInputSection, SectionType};
@@ -10,7 +8,6 @@ use crate::parsed::error::ParseObjectError;
 use crate::parsed::parser::ElfObjectParser;
 use crate::parsed::symbol::SymbolType;
 
-#[allow(dead_code)]
 #[derive(Debug)]
 pub(crate) struct ParsedInputObject {
     pub(crate) source: BufReader<File>,
@@ -86,29 +83,3 @@ impl ParsedInputObject {
         Ok(ParsedInputObject { source: reader, sections, symbols, relocations })
     }
 }
-
-// impl Display for InputObject {
-//     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-//         write!(f, "RELOCATABLE OBJECT [{:p}]\n", self)?;
-//         write!(f, "\n{:^80}\n", "SECTIONS\n")?;
-//         write!(f, "{}\n", ParsedInputSection::display_header())?;
-//         for s in self.inner.borrow().sections.iter() {
-//             write!(f, "{}\n", *s)?;
-//         }
-//
-//         write!(f, "\n{:^80}\n", "SYMBOL TABLE\n")?;
-//         write!(f, "{}\n", Symbol::display_header())?;
-//         for sym in &self.inner.borrow().symbols {
-//             write!(f, "{}\n", sym)?;
-//         }
-//
-//         write!(f, "\n{:^80}\n", "RELOCATION ENTRIES\n")?;
-//         write!(f, "{}\n", ParsedRelocation::display_header())?;
-//         for rel_tbl in self.inner.borrow().relocations.values() {
-//             for rel in rel_tbl {
-//                 write!(f, "{}\n", rel)?;
-//             }
-//         }
-//         Ok(())
-//     }
-// }

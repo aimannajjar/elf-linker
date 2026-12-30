@@ -4,15 +4,11 @@ use std::{
     path::PathBuf,
 };
 
-use indexmap::IndexMap;
-
 use crate::{
     context::LinkContext,
-    elf::{header::ElfHeader, segment::ElfProgramHeader},
-    layout::Layout,
     parsed::relocation::RelocationType,
     serializer::{FileHeaderBuilder, ProgramHeaderBuilder},
-    utils::{self, Endianness},
+    utils::Endianness,
 };
 
 pub(crate) struct Executable {}
@@ -30,24 +26,17 @@ pub(crate) enum ExecutableError {
 
     #[error("section size in header larger than actual content")]
     SectionSizeDiscrapency,
-
-    #[error("failed to apply a relocation: unresolved symbol")]
-    SymbolUnresolved,
-
-    #[error("BUG: source section not set")]
-    NoSource,
 }
 
 impl Executable {
     pub(crate) fn write_object(
         path: PathBuf,
-        layout: Layout,
         context: &mut LinkContext,
     ) -> Result<(), ExecutableError> {
         let mut file = BufWriter::new(File::create(path)?);
 
         // Resolve entry symbol
-        let entry_ident = layout.entry.as_ref().ok_or(ExecutableError::EntryNotSet)?;
+        let entry_ident = context.entry.as_ref().ok_or(ExecutableError::EntryNotSet)?;
         let entry_symbol = context
             .symbol_table
             .get(entry_ident)
@@ -63,12 +52,12 @@ impl Executable {
         file.write_all(
             &FileHeaderBuilder::new()
                 .entry(entry_symbol.value)
-                .prog_headers_len(layout.segments.iter().filter(|(_, s)| s.size > 0).count())
+                .prog_headers_len(context.segments.iter().filter(|s| s.size > 0).count())
                 .build(Endianness::Little),
         )?;
 
         // Write Program Headers
-        for segment in layout.segments.values() {
+        for segment in &context.segments {
             if segment.size == 0 {
                 continue;
             }
@@ -86,7 +75,7 @@ impl Executable {
             file.write_all(&ph)?;
         }
 
-        for segment in layout.segments.values() {
+        for segment in &context.segments {
             file.seek(SeekFrom::Start(segment.offset))?;
 
             for section_id in &segment.input_sections {

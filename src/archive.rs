@@ -1,4 +1,5 @@
 //! Abstracts low-level archive data representation and parsing
+#![allow(dead_code)] // WIP
 
 use std::{
     ffi::{CStr, FromBytesUntilNulError},

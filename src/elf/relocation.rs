@@ -18,7 +18,7 @@ pub(crate) struct ElfRelaInner {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum ElfRelaError {
+pub enum ElfRelaError {
     #[error("i/o error while realding relocation")]
     IOError(#[from] io::Error),
 }

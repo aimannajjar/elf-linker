@@ -135,7 +135,7 @@ impl<'a> Parser<'a> {
         expect_token!(self, TokenType::LeftBrace, '{');
         let rules = self.parse_input_rules()?;
 
-        let def = SectionDefinition { name: output_section.to_string(), rules };
+        let def = SectionDefinition { _name: output_section.to_string(), rules };
 
         log::trace!("parsed output_section: {}", output_section);
         self.script.steps.push(BuildStep::DefineSection(def));

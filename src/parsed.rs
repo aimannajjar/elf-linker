@@ -1,6 +1,5 @@
 pub(crate) mod error;
 mod input;
-mod loadable;
 mod parser;
 pub(crate) mod relocation;
 pub(crate) mod section;

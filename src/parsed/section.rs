@@ -1,7 +1,6 @@
 use std::{
     fmt::Display,
     ops::{BitAnd, BitOr, BitOrAssign},
-    rc::Rc,
     str::FromStr,
 };
 
@@ -42,16 +41,6 @@ pub(crate) enum SectionType {
     Other(u32),
 }
 
-/// This represents a collection of sections that have been combined into one large section
-/// It has its own distinct Section metadata but also has references to sections it was composed of
-#[allow(dead_code)]
-#[derive(Debug)]
-pub(crate) struct OutputSection {
-    section: ParsedInputSection,
-    pub(crate) segment: String,
-    pub(crate) inner_sections: Vec<Rc<ParsedInputSection>>,
-}
-
 impl SectionBuilder {
     pub(crate) fn build(self) -> ParsedInputSection {
         ParsedInputSection {
@@ -73,20 +62,8 @@ impl SectionBuilder {
     }
 
     #[inline]
-    pub(crate) fn section_type(mut self, section_type: SectionType) -> Self {
-        self.section_type = section_type;
-        self
-    }
-
-    #[inline]
     pub(crate) fn info(mut self, info: u32) -> Self {
         self.info = info;
-        self
-    }
-
-    #[inline]
-    pub(crate) fn start(mut self, start: u64) -> Self {
-        self.start = start;
         self
     }
 
@@ -103,7 +80,6 @@ impl SectionBuilder {
     }
 }
 
-#[allow(dead_code)]
 impl ParsedInputSection {
     pub(crate) fn empty(section_no: u16, name: &str, section_type: SectionType) -> SectionBuilder {
         SectionBuilder {
@@ -116,34 +92,6 @@ impl ParsedInputSection {
             info: 0,
             flags: SectionFlags::empty(),
         }
-    }
-
-    pub(crate) fn display_header() -> String {
-        format!(
-            "{:<20} {:<8} {:<8} {:<8} {:<25} {}",
-            "NAME", "OFFSET", "START", "SIZE", "TYPE", "SOURCE"
-        )
-    }
-}
-
-impl Display for ParsedInputSection {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut source = String::new();
-        // if let Some(parent) = self.source().upgrade() {
-        //     source.push_str(&parent.name);
-        // }
-
-        write!(
-            f,
-            "{:<20} {:08X} {:08X} {:06X}\t{:25} {}\t(Ref: {:>p})",
-            self.name,
-            self.file_offset,
-            self.start,
-            self.size,
-            format!("{:?}", self.section_type),
-            source,
-            self
-        )
     }
 }
 
@@ -229,11 +177,3 @@ impl FromStr for SectionFlags {
         Ok(flags)
     }
 }
-
-// ---------------- OutputSection Impl ------------------
-#[derive(Debug, thiserror::Error)]
-pub enum MergeError {
-    #[error("error merging '{}': found two different types: '{:?}' and '{:?}'", .0, .1, .2)]
-    SectionTypeMismatch(String, SectionType, SectionType),
-}
-

@@ -1,3 +1,5 @@
+#![allow(dead_code)] // WIP
+
 use std::io::Read;
 use std::{fs::File, io::BufReader};
 
@@ -5,7 +7,6 @@ use indexmap::IndexMap;
 
 use crate::archive::{self, MemberHeader};
 use crate::library::error::LibraryError;
-use crate::utils::ParseUtils;
 
 /// LibraryParser implementes parsing, it's internally used by
 /// OpenLibraryFile to obtain a concrete Library instance

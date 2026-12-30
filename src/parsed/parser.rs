@@ -4,16 +4,16 @@
 use std::{
     fs::File,
     io::{BufReader, Seek, SeekFrom},
-    rc::Rc,
 };
 
 use crate::{
     elf::{
+        self,
         header::ElfHeader,
         relocation::{ElfRela, ElfRelaInner},
         section::ElfSectionHeader,
         string_table::ElfStringTable,
-        symbol::{ElfSymbol, ElfSymbolTable},
+        symbol::ElfSymbolTable,
     },
     parsed::{
         error::ParseObjectError,
@@ -90,8 +90,8 @@ impl<'a> ElfObjectParser<'a> {
         let strtab = self.section_string_table.as_ref().unwrap();
         let name = strtab.read_string(&mut self.reader, section_header.name_index())?;
         let section_type = match section_header.section_type() {
-            ElfSectionHeader::SHT_SYMTAB => SectionType::SymbolTable,
-            ElfSectionHeader::SHT_STRTAB => {
+            elf::abi::SHT_SYMTAB => SectionType::SymbolTable,
+            elf::abi::SHT_STRTAB => {
                 if name == ".strtab" {
                     SectionType::SymbolStringTable
                 } else if name == ".shstrtab" {
@@ -100,10 +100,10 @@ impl<'a> ElfObjectParser<'a> {
                     SectionType::StringTable
                 }
             }
-            ElfSectionHeader::SHT_DYNSYM => SectionType::DynamicSymbolTable,
-            ElfSectionHeader::SHT_PROGBITS => SectionType::Program,
-            ElfSectionHeader::SHT_REL => SectionType::Relocation,
-            ElfSectionHeader::SHT_RELA => SectionType::RelocationWithAddend,
+            elf::abi::SHT_DYNSYM => SectionType::DynamicSymbolTable,
+            elf::abi::SHT_PROGBITS => SectionType::Program,
+            elf::abi::SHT_REL => SectionType::Relocation,
+            elf::abi::SHT_RELA => SectionType::RelocationWithAddend,
             other => {
                 if name == ".bss" {
                     SectionType::Uninitialized
@@ -114,13 +114,13 @@ impl<'a> ElfObjectParser<'a> {
         };
 
         let mut flags = SectionFlags::empty();
-        if section_header.sh_flags() & ElfSectionHeader::SHF_WRITE != 0 {
+        if section_header.sh_flags() & elf::abi::SHF_WRITE != 0 {
             flags |= SectionFlags::WRITE;
         }
-        if section_header.sh_flags() & ElfSectionHeader::SHF_ALLOC != 0 {
+        if section_header.sh_flags() & elf::abi::SHF_ALLOC != 0 {
             flags |= SectionFlags::READ;
         }
-        if section_header.sh_flags() & ElfSectionHeader::SHF_EXECINSTR != 0 {
+        if section_header.sh_flags() & elf::abi::SHF_EXECINSTR != 0 {
             flags |= SectionFlags::EXEC;
         }
 
@@ -218,18 +218,18 @@ impl<'a> ElfObjectParser<'a> {
         let symbol = symbol_table.read_entry(&mut self.reader, index)?;
         let name = string_table.read_string(self.reader, symbol.name_index())?;
         let symbol_type = match symbol.symbol_type() {
-            ElfSymbol::STT_NOTYPE => SymbolType::NoType,
-            ElfSymbol::STT_FUNC => SymbolType::Function,
-            ElfSymbol::STT_FILE => SymbolType::File,
-            ElfSymbol::STT_SECTION => SymbolType::Section,
-            ElfSymbol::STT_OBJECT => SymbolType::Object,
+            elf::abi::STT_NOTYPE => SymbolType::NoType,
+            elf::abi::STT_FUNC => SymbolType::Function,
+            elf::abi::STT_FILE => SymbolType::File,
+            elf::abi::STT_SECTION => SymbolType::Section,
+            elf::abi::STT_OBJECT => SymbolType::Object,
             t => SymbolType::Other(t),
         };
 
         let flags = match symbol.sh_index() {
-            ElfSectionHeader::SHN_ABS => SymbolDefFlags::ABSOLUTE,
-            ElfSectionHeader::SHN_UNDEF => SymbolDefFlags::UNDEFINED,
-            ElfSectionHeader::SHN_COMMON => SymbolDefFlags::COMMON,
+            elf::abi::SHN_ABS => SymbolDefFlags::ABSOLUTE,
+            elf::abi::SHN_UNDEF => SymbolDefFlags::UNDEFINED,
+            elf::abi::SHN_COMMON => SymbolDefFlags::COMMON,
             other => {
                 if (other & 0x0f) >> 2 == 0xff {
                     SymbolDefFlags::OTHER_SPECIAL

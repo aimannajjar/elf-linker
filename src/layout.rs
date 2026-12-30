@@ -1,3 +1,5 @@
+use core::fmt;
+
 use indexmap::IndexMap;
 
 use crate::{
@@ -10,16 +12,8 @@ pub(crate) enum LayoutError {
     #[error("Segments can only have literal addresses or location counter")]
     SegmentInvalidLocation,
 
-    #[error("Currently only the following segments are supported: text, data, rodata and bss")]
-    UnsupportedSegment,
-
     #[error("Sections defined before any SEGMENT_START")]
     NoSegments,
-}
-
-pub(crate) struct SegmentSpec {
-    pub(crate) start: u64,
-    pub(crate) input_patterns: Vec<String>,
 }
 
 pub(crate) struct Segment {
@@ -34,7 +28,7 @@ pub(crate) struct Segment {
 pub(crate) struct Layout {
     pub(crate) entry: Option<String>,
     pub(crate) link_symbols: IndexMap<String, u64>,
-    pub(crate) segments: IndexMap<String, Segment>,
+    pub(crate) segments: Vec<Segment>,
 }
 
 impl Segment {
@@ -65,5 +59,23 @@ impl Segment {
                 symbol.value += self.start;
             }
         }
+    }
+
+    pub(crate) fn display_header() -> String {
+        format!("{:<20} {:<8} {:<8} {:<8} {:<25}", "NAME", "OFFSET", "ADDRESS", "SIZE", "FLAGS",)
+    }
+}
+
+impl fmt::Display for Segment {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{:<20} {:08X} {:08X} {:08X} {:25}",
+            self.name,
+            self.offset,
+            self.start,
+            self.size,
+            format!("{:?}", self.flags),
+        )
     }
 }

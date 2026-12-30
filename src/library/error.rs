@@ -1,3 +1,5 @@
+#![allow(dead_code)] /* WIP */
+
 use std::{io, str::Utf8Error};
 
 use crate::{archive::ArchiveError, parsed::error::ParseObjectError, utils::ParseError};

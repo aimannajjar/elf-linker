@@ -17,7 +17,6 @@ use std::path::PathBuf;
 use anyhow::Result;
 
 use crate::context::LinkContext;
-use crate::elf::segment::ElfProgramHeader;
 use crate::executable::Executable;
 use crate::parsed::ParsedInputObject;
 use crate::parsed::error::ParseObjectError;
@@ -95,14 +94,16 @@ impl Linker {
         let mut layout = script.build_layout(&self.context)?;
 
         // resolve segments offsets, their sections and symbols
-        layout.segments.iter_mut().for_each(|(name, segment)| {
-            log::debug!("resolving contents of segment: {}", name);
+        layout.segments.iter_mut().for_each(|segment| {
+            log::debug!("resolving contents of segment: {}", segment.name);
             segment.resolve_sections(&mut self.context);
         });
 
+        self.context.add_layout(layout)?;
+
         log::debug!("{}", self.context);
 
-        Executable::write_object("./a.out".into(), layout, &mut self.context)?;
+        Executable::write_object("./a.out".into(), &mut self.context)?;
 
         // --------------------
         // Read in libraries

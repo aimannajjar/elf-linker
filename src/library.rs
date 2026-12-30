@@ -1,3 +1,5 @@
+#![allow(dead_code)] // WIP
+
 pub(crate) mod error;
 mod parser;
 
@@ -62,7 +64,7 @@ impl fmt::Display for Library {
 
 // ------------------ OpenLibraryFile Impl ---------------
 impl OpenLibraryFile {
-    pub(crate) fn parse(mut self) -> Result<Library, LibraryError> {
+    pub(crate) fn parse(self) -> Result<Library, LibraryError> {
         todo!()
         // let mut parser = LibraryParser::from_reader(&mut self.reader);
         //

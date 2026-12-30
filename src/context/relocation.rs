@@ -1,10 +1,11 @@
+use std::fmt;
+
 use crate::{
     context::SymbolId,
     parsed::{ParsedRelocation, relocation::RelocationType},
 };
 
 #[derive(Debug)]
-#[allow(dead_code)]
 pub(crate) struct Relocation {
     pub(crate) offset: u64,
     pub(crate) addend: i64,
@@ -25,5 +26,18 @@ impl Relocation {
             relocation_type: value.relocation_type,
             symbol,
         }
+    }
+}
+
+impl fmt::Display for Relocation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{:6} {:08X} {:<15} {:6}",
+            self.section_index,
+            self.offset,
+            format!("{:?}", self.relocation_type),
+            self.symbol_index,
+        )
     }
 }

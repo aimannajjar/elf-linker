@@ -2,7 +2,6 @@ use luxor::{Lexer, Luxor};
 
 /// TokenType defines the actual list of tokens we are looking for during a scan
 #[derive(Debug, Luxor, PartialEq, Eq, Clone, Copy, Hash)]
-#[allow(dead_code)]
 pub enum TokenType {
     /* Markers */
     #[token(eof)]

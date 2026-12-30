@@ -22,7 +22,7 @@ impl SymbolId {
 pub(crate) struct Symbol {
     pub(crate) name: String,
     pub(crate) value: u64,
-    pub(crate) alignment: u64,
+    pub(crate) _alignment: u64, /* TODO: enforce alignment requirement */
     pub(crate) size: u64,
     pub(crate) symbol_type: SymbolType,
     pub(crate) flags: SymbolDefFlags,
@@ -43,10 +43,7 @@ impl Symbol {
     }
 
     pub(crate) fn display_header() -> String {
-        format!(
-            "{:<25} {:<8} {:<6} {:10}",
-            "NAME", "VALUE", "SIZE", "TYPE",
-        )
+        format!("{:<25} {:<8} {:<6} {:10}", "NAME", "VALUE", "SIZE", "TYPE",)
     }
 }
 
@@ -55,7 +52,7 @@ impl From<ParsedSymbol> for Symbol {
         Symbol {
             name: value.name,
             value: value.value,
-            alignment: value.alignment,
+            _alignment: value.alignment,
             size: value.size,
             symbol_type: value.symbol_type,
             flags: value.flags,
