@@ -1,10 +1,7 @@
 //! This moudle provides API to translate ELF structures from [crate::elf]
 //! into higher-level abstraction.
 
-use std::{
-    fs::File,
-    io::{BufReader, Seek, SeekFrom},
-};
+use std::io::{BufRead, Seek, SeekFrom};
 
 use crate::{
     elf::{
@@ -34,16 +31,16 @@ pub(crate) struct ObjectHeader {
     section_strtab_index: u16,
 }
 
-pub struct ElfObjectParser<'a> {
-    reader: &'a mut BufReader<File>,
+pub struct ElfObjectParser<'a, R> {
+    reader: &'a mut R,
     header: Option<ObjectHeader>,
     section_string_table: Option<ElfStringTable>,
     symbol_table: Option<ElfSymbolTable>,
     symbol_string_table: Option<ElfStringTable>,
 }
 
-impl<'a> ElfObjectParser<'a> {
-    pub fn new(reader: &'a mut BufReader<File>) -> Self {
+impl<'a, R: Seek + BufRead> ElfObjectParser<'a, R> {
+    pub fn new(reader: &'a mut R) -> Self {
         ElfObjectParser {
             reader,
             header: None,

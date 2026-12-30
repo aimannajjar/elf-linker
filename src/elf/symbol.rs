@@ -1,7 +1,4 @@
-use std::{
-    fs::File,
-    io::{self, BufReader, Read, Seek, SeekFrom},
-};
+use std::io::{self, BufRead, Seek, SeekFrom};
 
 use crate::utils::{Endianness, read_u16, read_u32};
 
@@ -23,7 +20,7 @@ impl ElfSymbolTable {
 
     pub(crate) fn read_entry(
         &self,
-        reader: &mut BufReader<File>,
+        reader: &mut (impl BufRead + Seek),
         index: u32,
     ) -> Result<ElfSymbol, ElfSymbolError> {
         let sym_offset = self.offset + index as u64 * size_of::<ElfSymbolEntry>() as u64;
@@ -54,7 +51,7 @@ struct ElfSymbolEntry {
 impl ElfSymbol {
     #[inline(always)]
     fn from_reader(
-        reader: &mut BufReader<File>,
+        reader: &mut impl BufRead,
         endianness: Endianness,
     ) -> Result<ElfSymbol, ElfSymbolError> {
         let mut buf = [0u8; size_of::<ElfSymbolEntry>()];

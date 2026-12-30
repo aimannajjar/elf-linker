@@ -1,7 +1,4 @@
-use std::{
-    fs::File,
-    io::{self, BufReader, Read},
-};
+use std::io::{self, BufRead};
 
 use crate::{
     elf::abi,
@@ -45,7 +42,7 @@ pub enum ElfHeaderError {
 
 impl ElfHeader {
     #[inline(always)]
-    pub(crate) fn from_reader(reader: &mut BufReader<File>) -> Result<Self, ElfHeaderError> {
+    pub(crate) fn from_reader(reader: &mut impl BufRead) -> Result<Self, ElfHeaderError> {
         let mut bytes = [0u8; size_of::<ElfHeader>()];
         reader.read_exact(&mut bytes)?;
 

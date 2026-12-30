@@ -1,7 +1,4 @@
-use std::{
-    fs::File,
-    io::{self, BufReader, Read},
-};
+use std::io::{self, BufRead};
 
 use crate::utils::{Endianness, read_i64, read_u64};
 
@@ -30,7 +27,7 @@ impl ElfRela {
     pub(crate) const R_X86_64_PLT32: u32 = 4;
 
     pub(crate) fn from_reader(
-        reader: &mut BufReader<File>,
+        reader: &mut impl BufRead,
         endian: Endianness,
     ) -> Result<ElfRela, ElfRelaError> {
         let mut buf = [0u8; size_of::<ElfRelaInner>()];

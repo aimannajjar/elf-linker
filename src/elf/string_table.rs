@@ -1,6 +1,5 @@
 use std::{
-    fs::File,
-    io::{self, BufRead, BufReader, Seek, SeekFrom},
+    io::{self, BufRead, Seek, SeekFrom},
     string::FromUtf8Error,
 };
 
@@ -24,7 +23,7 @@ impl ElfStringTable {
 
     pub(crate) fn read_string(
         &self,
-        reader: &mut BufReader<File>,
+        reader: &mut (impl BufRead + Seek),
         index: u32,
     ) -> Result<String, ElfStringTableError> {
         reader.seek(SeekFrom::Start(self.offset + index as u64))?;

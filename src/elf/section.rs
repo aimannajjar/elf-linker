@@ -1,7 +1,4 @@
-use std::{
-    fs::File,
-    io::{self, BufReader, Read},
-};
+use std::io::{self, Read};
 
 use crate::utils::{Endianness, read_u32, read_u64};
 
@@ -33,7 +30,7 @@ pub enum ElfSectionError {
 impl ElfSectionHeader {
     #[inline(always)]
     pub(crate) fn from_reader(
-        reader: &mut BufReader<File>,
+        reader: &mut impl Read,
         file_endianness: Endianness,
     ) -> Result<ElfSectionHeader, ElfSectionError> {
         let mut buf = [0u8; size_of::<ElfSectionHeaderEntry>()];
