@@ -104,49 +104,6 @@ impl Linker {
         log::debug!("{}", self.context);
 
         Executable::write_object("./a.out".into(), &mut self.context)?;
-
-        // --------------------
-        // Read in libraries
-        // for library_path in self.library_paths {
-        //     let mut library = Library::open(&library_path)
-        //         .context(format!(
-        //             "failed to open library file: {}",
-        //             library_path.to_string_lossy()
-        //         ))?
-        //         .parse()
-        //         .context(format!(
-        //             "failed to parse library file: {}",
-        //             library_path.to_string_lossy()
-        //         ))?;
-        //
-        //     println!(
-        //         "-------- LIBRARY {} --------- ",
-        //         library_path.to_string_lossy()
-        //     );
-        //
-        //     println!("{}", library);
-        //
-        //     // --------------------
-        //     // Search library for unresolved symbols and load them
-        //     output_object.use_library(&mut library)?;
-        // }
-        //
-        // // Execute script
-        // output_object.build(script.unwrap())?;
-        //
-        // // Resolve symbol values
-        // output_object.resolve_symbol_values()?;
-        //
-        // // TODO: resolve symbol values
-        // // Then fix ups!
-        //
-        // println!("\n\t\t---------- WRITING OUTPUT OBJECT ---------- \n");
-        // println!("{}", output_object);
-        //
-        // output_object.write_object("./a.out".into())?;
-
-        // Ok(output_object)
-        // todo!()
         Ok(())
     }
 }
