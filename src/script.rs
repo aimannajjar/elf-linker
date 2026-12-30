@@ -1,7 +1,6 @@
 //! Script module implement GNU Linker Scripts parsing
 //! and also the parsed [Script] abstraction that can be used to
 //! guide the linker
-
 use indexmap::IndexMap;
 
 use crate::{

@@ -16,6 +16,7 @@ pub(crate) enum LayoutError {
     NoSegments,
 }
 
+#[derive(Debug)]
 pub(crate) struct Segment {
     pub(crate) name: String,
     pub(crate) start: u64,

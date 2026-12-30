@@ -39,7 +39,7 @@ pub struct ElfObjectParser<'a, R> {
     symbol_string_table: Option<ElfStringTable>,
 }
 
-impl<'a, R: Seek + BufRead> ElfObjectParser<'a, R> {
+impl<'a, R: BufRead + Seek> ElfObjectParser<'a, R> {
     pub fn new(reader: &'a mut R) -> Self {
         ElfObjectParser {
             reader,

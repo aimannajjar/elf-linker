@@ -9,15 +9,6 @@ pub(crate) enum SymbolId {
     LinkerSymbol(u64),
 }
 
-impl SymbolId {
-    // pub(super) fn new(object: InputObjectId, symbol_index: u32) -> Self {
-    //     Self {
-    //         object,
-    //         symbol_index,
-    //     }
-    // }
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct Symbol {
     pub(crate) name: String,

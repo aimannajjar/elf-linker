@@ -1,16 +1,14 @@
-use std::fs::File;
-use std::io::BufReader;
-
 pub(crate) use super::relocation::ParsedRelocation;
 pub(crate) use super::section::{ParsedInputSection, SectionType};
 pub(crate) use super::symbol::ParsedSymbol;
 use crate::parsed::error::ParseObjectError;
 use crate::parsed::parser::ElfObjectParser;
 use crate::parsed::symbol::SymbolType;
+use crate::types::ObjectReader;
 
 #[derive(Debug)]
 pub(crate) struct ParsedInputObject {
-    pub(crate) source: BufReader<File>,
+    pub(crate) source: Box<dyn ObjectReader>,
     pub(crate) sections: Vec<ParsedInputSection>,
     pub(crate) symbols: Vec<ParsedSymbol>,
     pub(crate) relocations: Vec<ParsedRelocation>,
@@ -20,7 +18,7 @@ pub(crate) struct ParsedInputObject {
 impl ParsedInputObject {
     /// Given a BufReader, ingest an ELF object and parse it into ParsedInputObject
     pub(crate) fn from_reader(
-        mut reader: BufReader<File>,
+        mut reader: impl ObjectReader + 'static,
     ) -> Result<ParsedInputObject, ParseObjectError> {
         let mut parser = ElfObjectParser::new(&mut reader);
         let header = parser.read_headers()?;
@@ -80,6 +78,6 @@ impl ParsedInputObject {
             relocations.extend(parser.read_relocation_table(&sections[rel_tbl as usize])?);
         }
 
-        Ok(ParsedInputObject { source: reader, sections, symbols, relocations })
+        Ok(ParsedInputObject { source: Box::new(reader), sections, symbols, relocations })
     }
 }

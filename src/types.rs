@@ -1,10 +1,16 @@
-use core::fmt;
-use std::ops::{BitOr, BitOrAssign};
+use std::{
+    fmt::{self, Debug},
+    io::{BufRead, Seek},
+    ops::{BitOr, BitOrAssign},
+};
 
 use crate::parsed::section::SectionFlags;
 
 #[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
 pub(crate) struct SegmentFlags(u32);
+
+pub(crate) trait ObjectReader: BufRead + Seek + Debug {}
+impl<T: BufRead + Seek + Debug + ?Sized> ObjectReader for T {}
 
 impl SegmentFlags {
     const EXEC: SegmentFlags = SegmentFlags(1);

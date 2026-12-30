@@ -4,9 +4,7 @@ mod relocation;
 mod section;
 mod symbol;
 
-use std::collections::HashMap;
 use std::fmt;
-use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 
@@ -30,7 +28,7 @@ enum ResolverResult {
     Second,
 }
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct LinkContext {
     pub(crate) input_objects: Vec<InputObject>,
     pub(crate) input_sections: IndexMap<InputSectionId, InputSection>,
@@ -153,67 +151,19 @@ impl LinkContext {
         first: &'a Symbol,
         second: &'a Symbol,
     ) -> Result<ResolverResult, ContextError> {
-        type ResolutionFn =
-            for<'a> fn(&'a Symbol, &'a Symbol) -> Result<ResolverResult, ContextError>;
-
-        static VTABLE: LazyLock<HashMap<SymbolDefFlags, ResolutionFn>> = LazyLock::new(|| {
-            let mut map = HashMap::new();
-
-            assert!(
-                map.insert(
-                    SymbolDefFlags::COMMON,
-                    LinkContext::resolve_two_commons as ResolutionFn,
-                )
-                .is_none()
-            );
-
-            assert!(
-                map.insert(
-                    SymbolDefFlags::COMMON | SymbolDefFlags::UNDEFINED,
-                    LinkContext::resolve_using_common as ResolutionFn,
-                )
-                .is_none()
-            );
-
-            assert!(
-                map.insert(
-                    SymbolDefFlags::DEFINED | SymbolDefFlags::UNDEFINED,
-                    LinkContext::resolve_using_defined as ResolutionFn,
-                )
-                .is_none()
-            );
-
-            assert!(
-                map.insert(
-                    SymbolDefFlags::UNDEFINED,
-                    LinkContext::resolve_two_undefined as ResolutionFn,
-                )
-                .is_none()
-            );
-
-            assert!(
-                map.insert(
-                    SymbolDefFlags::DEFINED,
-                    LinkContext::resolve_two_defined as ResolutionFn,
-                )
-                .is_none()
-            );
-
-            assert!(
-                map.insert(
-                    SymbolDefFlags::DEFINED | SymbolDefFlags::COMMON,
-                    LinkContext::resolve_using_defined as ResolutionFn,
-                )
-                .is_none()
-            );
-
-            map
-        });
-
-        let combined = first.flags | second.flags;
-        let resolver = VTABLE.get(&combined).expect("BUG: resolver undefined");
-
-        resolver(first, second)
+        use SymbolDefFlags as SymDef;
+        match (first.flags, second.flags) {
+            (SymDef::COMMON, SymDef::COMMON) => Self::resolve_two_commons(first, second),
+            (SymDef::COMMON, SymDef::UNDEFINED) => Self::resolve_using_common(first, second),
+            (SymDef::COMMON, SymDef::DEFINED) => Self::resolve_using_defined(first, second),
+            (SymDef::DEFINED, SymDef::COMMON) => Self::resolve_using_defined(first, second),
+            (SymDef::DEFINED, SymDef::UNDEFINED) => Self::resolve_using_defined(first, second),
+            (SymDef::DEFINED, SymDef::DEFINED) => Self::resolve_two_defined(first, second),
+            (SymDef::UNDEFINED, SymDef::COMMON) => Self::resolve_using_common(first, second),
+            (SymDef::UNDEFINED, SymDef::UNDEFINED) => Self::resolve_two_undefined(first, second),
+            (SymDef::UNDEFINED, SymDef::DEFINED) => Self::resolve_using_defined(first, second),
+            _ => unreachable!("BUG: missing resolution policy"),
+        }
     }
 
     fn resolve_two_commons<'a>(
