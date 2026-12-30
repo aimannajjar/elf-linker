@@ -9,7 +9,7 @@ pub(crate) struct ElfStringTable {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum ElfStringTableError {
+pub enum ElfStringTableError {
     #[error("i/o error while reading from string table")]
     IOError(#[from] io::Error),
 

@@ -1,8 +1,7 @@
-//! This module converts the higher-level abstractions into Elf structures
-
+//! This module converts the higher-level abstractions into low-level ELF structures
 use crate::{
-    elf::{header::ElfHeader, section::ElfSectionHeaderEntry, segment::ElfProgramHeader},
-    object::segment::SegmentFlags,
+    elf::{self, header::ElfHeader, section::ElfSectionHeaderEntry, segment::ElfProgramHeader},
+    types::SegmentFlags,
     utils::Endianness,
 };
 
@@ -42,40 +41,32 @@ impl FileHeaderBuilder {
         let mut bytes = [0u8; size_of::<ElfHeader>()];
 
         // ident field
-        bytes[ElfHeader::EI_MAG0] = b'\x7f';
-        bytes[ElfHeader::EI_MAG1] = b'E';
-        bytes[ElfHeader::EI_MAG2] = b'L';
-        bytes[ElfHeader::EI_MAG3] = b'F';
-        bytes[ElfHeader::EI_CLASS] = ElfHeader::ELFCLASS64;
-        bytes[ElfHeader::EI_DATA] = match endian {
-            Endianness::Little => ElfHeader::ELFDATA2LSB,
-            Endianness::Big => ElfHeader::ELFDATA2MSB,
+        bytes[elf::abi::EI_MAG0] = b'\x7f';
+        bytes[elf::abi::EI_MAG1] = b'E';
+        bytes[elf::abi::EI_MAG2] = b'L';
+        bytes[elf::abi::EI_MAG3] = b'F';
+        bytes[elf::abi::EI_CLASS] = elf::abi::ELFCLASS64;
+        bytes[elf::abi::EI_DATA] = match endian {
+            Endianness::Little => elf::abi::ELFDATA2LSB,
+            Endianness::Big => elf::abi::ELFDATA2MSB,
         };
-        bytes[ElfHeader::EI_VERSION] = 1;
-        bytes[ElfHeader::EI_OSABI] = ElfHeader::ELFOSABI_SYSV;
-        bytes[ElfHeader::EI_ABIVERSION] = 0;
-        bytes[ElfHeader::EI_PAD..ElfHeader::EI_NIDENT]
-            .copy_from_slice(&[0u8; ElfHeader::EI_NIDENT - ElfHeader::EI_PAD]);
+        bytes[elf::abi::EI_VERSION] = 1;
+        bytes[elf::abi::EI_OSABI] = elf::abi::ELFOSABI_SYSV;
+        bytes[elf::abi::EI_ABIVERSION] = 0;
+        bytes[elf::abi::EI_PAD..elf::abi::EI_NIDENT]
+            .copy_from_slice(&[0u8; elf::abi::EI_NIDENT - elf::abi::EI_PAD]);
 
-        write_int!(&mut bytes[16..18], ElfHeader::ET_EXEC, endian); /* e_type */
-        write_int!(&mut bytes[18..20], ElfHeader::EM_X86_64, endian);
-        write_int!(&mut bytes[20..24], ElfHeader::EV_CURRENT, endian);
+        write_int!(&mut bytes[16..18], elf::abi::ET_EXEC, endian); /* e_type */
+        write_int!(&mut bytes[18..20], elf::abi::EM_X86_64, endian);
+        write_int!(&mut bytes[20..24], elf::abi::EV_CURRENT, endian);
         write_int!(&mut bytes[24..32], self.entry, endian);
         write_int!(&mut bytes[32..40], size_of::<ElfHeader>(), endian); /* phoff*/
         write_int!(&mut bytes[40..48], 0u64, endian);
         write_int!(&mut bytes[48..52], 0u32, endian);
         write_int!(&mut bytes[52..54], size_of::<ElfHeader>() as u16, endian);
-        write_int!(
-            &mut bytes[54..56],
-            size_of::<ElfProgramHeader>() as u16,
-            endian
-        ); /* phentsize */
+        write_int!(&mut bytes[54..56], size_of::<ElfProgramHeader>() as u16, endian); /* phentsize */
         write_int!(&mut bytes[56..58], self.prog_headers_len, endian);
-        write_int!(
-            &mut bytes[58..60],
-            size_of::<ElfSectionHeaderEntry>() as u16,
-            endian
-        );
+        write_int!(&mut bytes[58..60], size_of::<ElfSectionHeaderEntry>() as u16, endian);
         write_int!(&mut bytes[60..62], 0u16, endian);
         write_int!(&mut bytes[62..64], 0u16, endian);
 

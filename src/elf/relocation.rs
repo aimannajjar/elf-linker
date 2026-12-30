@@ -11,12 +11,6 @@ pub(crate) struct ElfRela {
 }
 
 #[repr(packed, C)]
-pub(crate) struct ElfRelInner {
-    r_offset: [u8; 8],
-    r_info: [u8; 8],
-}
-
-#[repr(packed, C)]
 pub(crate) struct ElfRelaInner {
     r_offset: [u8; 8],
     r_info: [u8; 8],
@@ -24,7 +18,7 @@ pub(crate) struct ElfRelaInner {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum ElfRelaError {
+pub enum ElfRelaError {
     #[error("i/o error while realding relocation")]
     IOError(#[from] io::Error),
 }
@@ -33,12 +27,13 @@ impl ElfRela {
     pub(crate) const R_X86_64_NONE: u32 = 0;
     pub(crate) const R_X86_64_64: u32 = 1;
     pub(crate) const R_X86_64_PC32: u32 = 2;
+    pub(crate) const R_X86_64_PLT32: u32 = 4;
 
     pub(crate) fn from_reader(
         reader: &mut BufReader<File>,
         endian: Endianness,
     ) -> Result<ElfRela, ElfRelaError> {
-        let mut buf = [0u8; size_of::<ElfRela>()];
+        let mut buf = [0u8; size_of::<ElfRelaInner>()];
         reader.read_exact(&mut buf)?;
         let inner = unsafe { std::ptr::read_unaligned(buf.as_ptr() as *const ElfRelaInner) };
         Ok(ElfRela { inner, endian })

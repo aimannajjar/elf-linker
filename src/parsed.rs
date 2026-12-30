@@ -1,0 +1,10 @@
+pub(crate) mod error;
+mod input;
+mod parser;
+pub(crate) mod relocation;
+pub(crate) mod section;
+pub(crate) mod symbol;
+
+pub(crate) use input::ParsedInputObject;
+pub(crate) use relocation::ParsedRelocation;
+pub(crate) use section::ParsedInputSection;

@@ -30,10 +30,7 @@ macro_rules! expect_token {
         match token.token_type {
             $type => Ok(token),
             _ => Err(ScriptError::new(
-                &format!(
-                    "expected: {}, found: {} ({:?})",
-                    $msg, token.slice, token.token_type
-                ),
+                &format!("expected: {}, found: {} ({:?})", $msg, token.slice, token.token_type),
                 &$parser.lexer,
             )),
         }?
@@ -46,8 +43,8 @@ macro_rules! expect_identifier {
     };
 }
 
-pub(crate) fn parse_source(source: String) -> Result<Script, ScriptError> {
-    let mut parser = Parser::from_source(&source);
+pub(crate) fn parse_source(source: &str) -> Result<Script, ScriptError> {
+    let mut parser = Parser::from_source(source);
     loop {
         let token = parser.next_token();
         if let Err(ref e) = token {
@@ -105,9 +102,7 @@ impl<'a> Parser<'a> {
             self.advance()?;
         }
         let current_token = self.current_token.replace(self.lexer.next_token());
-        current_token
-            .unwrap()
-            .map_err(|e| ScriptError::from_lexer(e, &self.lexer))
+        current_token.unwrap().map_err(|e| ScriptError::from_lexer(e, &self.lexer))
     }
 
     fn peek_token(&mut self) -> Result<luxor::TokenMatch<'a, TokenType>, ScriptError> {
@@ -140,10 +135,7 @@ impl<'a> Parser<'a> {
         expect_token!(self, TokenType::LeftBrace, '{');
         let rules = self.parse_input_rules()?;
 
-        let def = SectionDefinition {
-            name: output_section.to_string(),
-            rules,
-        };
+        let def = SectionDefinition { _name: output_section.to_string(), rules };
 
         log::trace!("parsed output_section: {}", output_section);
         self.script.steps.push(BuildStep::DefineSection(def));
@@ -204,9 +196,7 @@ impl<'a> Parser<'a> {
             ));
         }
 
-        self.script
-            .steps
-            .push(BuildStep::DefineSegment(name.to_string(), addr));
+        self.script.steps.push(BuildStep::DefineSegment(name.to_string(), addr));
 
         Ok(addr)
     }
@@ -223,10 +213,7 @@ impl<'a> Parser<'a> {
         let Location::Literal(alignment) =
             self.try_parse_numerical_token(addr)?.ok_or(invalid_err)?
         else {
-            return Err(ScriptError::new(
-                "currently ALIGN only supports literals",
-                &self.lexer,
-            ));
+            return Err(ScriptError::new("currently ALIGN only supports literals", &self.lexer));
         };
         Ok(Location::AlignCounter(alignment))
     }
@@ -284,14 +271,14 @@ impl<'a> Parser<'a> {
         token: &TokenMatch<'a, TokenType>,
     ) -> Result<Option<Location>, ScriptError> {
         Ok(match token.token_type {
-            TokenType::Decimal => Some(Location::Literal(token.slice.parse::<u64>().map_err(
-                |_| {
+            TokenType::Decimal => {
+                Some(Location::Literal(token.slice.parse::<u64>().map_err(|_| {
                     ScriptError::new(
                         &format!("invalid decimal number: {}", token.slice),
                         &self.lexer,
                     )
-                },
-            )?)),
+                })?))
+            }
             TokenType::Hex => Some(Location::Literal(
                 u64::from_str_radix(&token.slice[2..], 16).map_err(|_| {
                     ScriptError::new(&format!("invalid hex number: {}", token.slice), &self.lexer)
@@ -351,10 +338,7 @@ impl<'a> Parser<'a> {
         }
 
         // Not a number, try to look for a valid function
-        let vtable = self
-            .func_vtable
-            .get()
-            .expect("BUG: vtable has not been initialized");
+        let vtable = self.func_vtable.get().expect("BUG: vtable has not been initialized");
 
         if let Some(parser) = vtable.get(&token.token_type) {
             let loc = parser(self)?;
@@ -363,10 +347,7 @@ impl<'a> Parser<'a> {
             return Ok(Expression(locs));
         }
 
-        Err(ScriptError::new(
-            "invalid location expression: {}",
-            &self.lexer,
-        ))
+        Err(ScriptError::new("invalid location expression: {}", &self.lexer))
     }
 
     fn parse_assignment(&mut self) -> Result<(&'a str, Expression), ScriptError> {
@@ -387,9 +368,7 @@ impl<'a> Parser<'a> {
         expect_token!(self, TokenType::RightParen, ')');
         expect_token!(self, TokenType::Semicolon, ';');
         log::trace!("parsed provide: {} = {:?}", name, val);
-        self.script
-            .steps
-            .push(BuildStep::DefineSymbol(name.to_string(), val));
+        self.script.steps.push(BuildStep::DefineSymbol(name.to_string(), val));
         Ok(())
     }
 

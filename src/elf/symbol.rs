@@ -6,7 +6,7 @@ use std::{
 use crate::utils::{Endianness, read_u16, read_u32};
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum ElfSymbolError {
+pub enum ElfSymbolError {
     #[error("i/o error while reading symbol")]
     IOError(#[from] io::Error),
 }
@@ -24,9 +24,9 @@ impl ElfSymbolTable {
     pub(crate) fn read_entry(
         &self,
         reader: &mut BufReader<File>,
-        index: u64,
+        index: u32,
     ) -> Result<ElfSymbol, ElfSymbolError> {
-        let sym_offset = self.offset + index * size_of::<ElfSymbolEntry>() as u64;
+        let sym_offset = self.offset + index as u64 * size_of::<ElfSymbolEntry>() as u64;
         reader.seek(SeekFrom::Start(sym_offset))?;
         ElfSymbol::from_reader(reader, self.endianness)
     }
@@ -51,28 +51,7 @@ struct ElfSymbolEntry {
     st_size: [u8; 8],  /* Size of object (e.g., common) */
 }
 
-#[allow(dead_code)]
 impl ElfSymbol {
-    /* Binding Attribures */
-    pub(crate) const STB_LOCAL: u8 = 0; /* Not visible outside the object file */
-    pub(crate) const STB_GLOBAL: u8 = 1; /* Global symbol, visible to all object files */
-    pub(crate) const STB_WEAK: u8 = 2; /* Global scope, but with lower precedence than global symbols */
-    pub(crate) const STB_LOOS: u8 = 10; /* Environment-specific use */
-    pub(crate) const STB_HIOS: u8 = 12;
-    pub(crate) const STB_LOPROC: u8 = 13; /* Processor-specific use */
-    pub(crate) const STB_HIPROC: u8 = 15;
-
-    /* Symbol Types */
-    pub(crate) const STT_NOTYPE: u8 = 0; /* No type specified (e.g., an absolute symbol) */
-    pub(crate) const STT_OBJECT: u8 = 1; /* Data object */
-    pub(crate) const STT_FUNC: u8 = 2; /* Function entry point */
-    pub(crate) const STT_SECTION: u8 = 3; /* Symbol is associated with a section */
-    pub(crate) const STT_FILE: u8 = 4; /* Source file associated with the object file */
-    pub(crate) const STT_LOOS: u8 = 10; /* Environment-specific use */
-    pub(crate) const STT_HIOS: u8 = 12;
-    pub(crate) const STT_LOPROC: u8 = 13; /* Processor-specific use */
-    pub(crate) const STT_HIPROC: u8 = 15;
-
     #[inline(always)]
     fn from_reader(
         reader: &mut BufReader<File>,
@@ -98,6 +77,7 @@ impl ElfSymbol {
         self.entry.st_info & 0x0f
     }
 
+    #[allow(dead_code)] /* TODO: honor symbol bindings */
     pub(crate) fn binding(&self) -> u8 {
         self.entry.st_info >> 4
     }

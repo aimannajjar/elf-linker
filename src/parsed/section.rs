@@ -1,0 +1,179 @@
+use std::{
+    fmt::Display,
+    ops::{BitAnd, BitOr, BitOrAssign},
+    str::FromStr,
+};
+
+#[derive(Debug)]
+pub(crate) struct ParsedInputSection {
+    pub(crate) index: u16,
+    pub(crate) name: String,
+    pub(crate) size: u64,
+    pub(crate) start: u64,
+    pub(crate) flags: SectionFlags,
+    pub(crate) file_offset: u64,
+    pub(crate) section_type: SectionType,
+    pub(crate) info: u32,
+}
+
+pub struct SectionBuilder {
+    section_no: u16,
+    name: String,
+    section_type: SectionType,
+    size: u64,
+    start: u64,
+    flags: SectionFlags,
+    file_offset: u64,
+    info: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SectionType {
+    Program,
+    Uninitialized,
+    SymbolTable,
+    DynamicSymbolTable,
+    SymbolStringTable,
+    SectionStringTable,
+    StringTable,
+    Relocation,
+    RelocationWithAddend,
+    Other(u32),
+}
+
+impl SectionBuilder {
+    pub(crate) fn build(self) -> ParsedInputSection {
+        ParsedInputSection {
+            index: self.section_no,
+            name: self.name,
+            section_type: self.section_type,
+            size: self.size,
+            start: self.start,
+            file_offset: self.file_offset,
+            flags: self.flags,
+            info: self.info,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn size(mut self, size: u64) -> Self {
+        self.size = size;
+        self
+    }
+
+    #[inline]
+    pub(crate) fn info(mut self, info: u32) -> Self {
+        self.info = info;
+        self
+    }
+
+    #[inline]
+    pub(crate) fn file_offset(mut self, file_offset: u64) -> Self {
+        self.file_offset = file_offset;
+        self
+    }
+
+    #[inline]
+    pub(crate) fn flags(mut self, flags: SectionFlags) -> Self {
+        self.flags = flags;
+        self
+    }
+}
+
+impl ParsedInputSection {
+    pub(crate) fn empty(section_no: u16, name: &str, section_type: SectionType) -> SectionBuilder {
+        SectionBuilder {
+            name: name.into(),
+            section_no,
+            section_type,
+            size: 0,
+            start: 0,
+            file_offset: 0,
+            info: 0,
+            flags: SectionFlags::empty(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SectionFlags(u32);
+
+impl SectionFlags {
+    pub(crate) const READ: Self = Self(1);
+    pub(crate) const ALLOC: Self = Self(1 << 1);
+    pub(crate) const WRITE: Self = Self(1 << 2);
+    pub(crate) const EXEC: Self = Self(1 << 3);
+
+    pub fn empty() -> Self {
+        Self(0)
+    }
+
+    pub fn contains(&self, rhs: SectionFlags) -> bool {
+        self.0 & rhs.0 != 0
+    }
+}
+
+impl BitOr for SectionFlags {
+    type Output = Self;
+
+    fn bitor(self, rhs: Self) -> Self::Output {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl BitOrAssign for SectionFlags {
+    fn bitor_assign(&mut self, rhs: Self) {
+        self.0 |= rhs.0;
+    }
+}
+
+impl BitAnd for SectionFlags {
+    type Output = Self;
+
+    fn bitand(self, rhs: Self) -> Self::Output {
+        Self(self.0 & rhs.0)
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SectionFlagsError {
+    #[error("invalid section flag {}", .0)]
+    ParseError(char),
+}
+
+impl Display for SectionFlags {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.contains(Self::WRITE) {
+            write!(f, "W")?;
+        }
+
+        if self.contains(Self::READ) {
+            write!(f, "R")?;
+        }
+
+        if self.contains(Self::ALLOC) {
+            write!(f, "P")?;
+        }
+
+        write!(f, "\n")
+    }
+}
+
+impl FromStr for SectionFlags {
+    type Err = SectionFlagsError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut flags = SectionFlags::empty();
+        for c in s.chars() {
+            match c {
+                'R' => flags |= SectionFlags::READ,
+                'W' => flags |= SectionFlags::WRITE,
+                'P' => flags |= SectionFlags::ALLOC,
+                _ => {
+                    return Err(SectionFlagsError::ParseError(c));
+                }
+            }
+        }
+        Ok(flags)
+    }
+}
