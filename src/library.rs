@@ -54,9 +54,9 @@ impl Library {
 
 impl fmt::Display for Library {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "SYMBOL INDEX (name, objects count):\n")?;
+        writeln!(f, "SYMBOL INDEX (name, objects count):")?;
         for (name, offsets) in &self.symbol_index {
-            write!(f, "{:8}\t{}\n", name, offsets.len())?;
+            writeln!(f, "{:8}\t{}", name, offsets.len())?;
         }
         Ok(())
     }

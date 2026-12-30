@@ -155,7 +155,7 @@ impl Display for SectionFlags {
             write!(f, "P")?;
         }
 
-        write!(f, "\n")
+        writeln!(f)
     }
 }
 

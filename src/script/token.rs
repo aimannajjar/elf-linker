@@ -5,7 +5,7 @@ use luxor::{Lexer, Luxor};
 pub enum TokenType {
     /* Markers */
     #[token(eof)]
-    EOF,
+    Eof,
 
     /* Keywords */
     #[token(keyword = "OUTPUT_FORMAT")]

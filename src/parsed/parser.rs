@@ -70,7 +70,7 @@ impl<'a> ElfObjectParser<'a> {
         self.reader.seek(SeekFrom::Start(
             header.section_offset + index as u64 * header.section_entry_size,
         ))?;
-        Ok(ElfSectionHeader::from_reader(&mut self.reader, header.endianness)?)
+        Ok(ElfSectionHeader::from_reader(self.reader, header.endianness)?)
     }
 
     pub(crate) fn read_section(
@@ -88,7 +88,7 @@ impl<'a> ElfObjectParser<'a> {
         // read the raw ELF section and create the nicer Section abstraction
         let section_header = self.read_elf_section(index)?;
         let strtab = self.section_string_table.as_ref().unwrap();
-        let name = strtab.read_string(&mut self.reader, section_header.name_index())?;
+        let name = strtab.read_string(self.reader, section_header.name_index())?;
         let section_type = match section_header.section_type() {
             elf::abi::SHT_SYMTAB => SectionType::SymbolTable,
             elf::abi::SHT_STRTAB => {
@@ -215,7 +215,7 @@ impl<'a> ElfObjectParser<'a> {
         let string_table = self.symbol_string_table.as_ref().unwrap();
 
         // parse symbol and fields into higher-level Symbol
-        let symbol = symbol_table.read_entry(&mut self.reader, index)?;
+        let symbol = symbol_table.read_entry(self.reader, index)?;
         let name = string_table.read_string(self.reader, symbol.name_index())?;
         let symbol_type = match symbol.symbol_type() {
             elf::abi::STT_NOTYPE => SymbolType::NoType,
@@ -254,7 +254,7 @@ impl<'a> ElfObjectParser<'a> {
     }
 
     pub(crate) fn read_headers(&mut self) -> Result<ObjectHeader, ParseObjectError> {
-        let elf_header = ElfHeader::from_reader(&mut self.reader)?;
+        let elf_header = ElfHeader::from_reader(self.reader)?;
 
         if !elf_header.is_magic_valid() {
             return Err(ParseObjectError::InvalidMagic(elf_header.magic()));

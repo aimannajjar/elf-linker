@@ -35,11 +35,11 @@ impl<'a> LibraryParser<'a> {
         Ok(())
     }
 
-    pub(crate) fn read_archive_map(mut self) -> Result<IndexMap<String, Vec<usize>>, LibraryError> {
-        let hdr = MemberHeader::from_reader(&mut self.reader)?;
+    pub(crate) fn read_archive_map(self) -> Result<IndexMap<String, Vec<usize>>, LibraryError> {
+        let hdr = MemberHeader::from_reader(self.reader)?;
         log::debug!("Reading symbol index whose size is {} bytes", hdr.size()?);
         match hdr.name()? {
-            "/SYM64" | "/" => Ok(archive::parse_archive_map(&mut self.reader, hdr.size()?)?),
+            "/SYM64" | "/" => Ok(archive::parse_archive_map(self.reader, hdr.size()?)?),
             _ => Err(LibraryError::SymbolIndexNotFound),
         }
     }

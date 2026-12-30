@@ -27,7 +27,7 @@ impl ElfStringTable {
         reader: &mut BufReader<File>,
         index: u32,
     ) -> Result<String, ElfStringTableError> {
-        reader.seek(SeekFrom::Start(self.offset as u64 + index as u64))?;
+        reader.seek(SeekFrom::Start(self.offset + index as u64))?;
 
         let mut buf = Vec::new();
         reader.read_until(b'\0', &mut buf)?;

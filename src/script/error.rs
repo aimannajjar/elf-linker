@@ -21,8 +21,8 @@ pub(crate) struct ScriptError(
 
 impl fmt::Display for ScriptError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Syntax Error:\n\n{}: {}\n", &self.4, &self.2)?;
-        write!(f, "{:<pad$}^----- ", "", pad = self.3 + 3)?;
+        writeln!(f, "Syntax Error:\n\n{}: {}", self.4, self.2)?;
+        writeln!(f, "{:<pad$}^----- ", "", pad = self.3 + 3)?;
         match &self.0 {
             ErrorKind::LexerError(e) => write!(f, "syntax error: {:?}", e),
             ErrorKind::ParseError => write!(f, "{:?}", self.1),
@@ -51,17 +51,11 @@ impl ScriptError {
 
     pub(super) fn new(message: &str, lexer: &Lexer<TokenType>) -> ScriptError {
         let (span, offset) = Self::error_span(lexer);
-        ScriptError(ErrorKind::ParseError, message.into(), span.into(), offset, lexer.line())
+        ScriptError(ErrorKind::ParseError, message.into(), span, offset, lexer.line())
     }
 
     pub(super) fn from_lexer(e: luxor::Error, lexer: &Lexer<TokenType>) -> ScriptError {
         let (span, offset) = Self::error_span(lexer);
-        ScriptError(
-            ErrorKind::LexerError(e),
-            "syntax error".into(),
-            span.into(),
-            offset,
-            lexer.line(),
-        )
+        ScriptError(ErrorKind::LexerError(e), "syntax error".into(), span, offset, lexer.line())
     }
 }

@@ -47,7 +47,7 @@ pub(crate) enum ArchiveError {
     CStringError(#[from] FromBytesUntilNulError),
 
     #[error("number of symbols does not match offsets")]
-    SymbolIndexError,
+    InvalidSymbolTable,
 }
 
 impl MemberHeader {
@@ -106,7 +106,7 @@ pub(crate) fn parse_archive_map(
         let symbol = CStr::from_bytes_until_nul(&sbuf)?.to_str()?;
         let providers: &mut Vec<usize> = map.entry(symbol.to_string()).or_default();
         log::debug!("found symbol '{}'", symbol);
-        providers.push(*offsets.get(i as usize).ok_or(ArchiveError::SymbolIndexError)? as usize);
+        providers.push(*offsets.get(i as usize).ok_or(ArchiveError::InvalidSymbolTable)? as usize);
     }
 
     Ok(map)

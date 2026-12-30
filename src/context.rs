@@ -46,7 +46,7 @@ pub(crate) struct LinkContext {
 
 impl LinkContext {
     fn add_input_section(&mut self, section_id: InputSectionId, section: InputSection) {
-        log::debug!("adding input section: {}", &section.name);
+        log::debug!("adding input section: {}", section.name);
         self.input_sections_table.entry(section.name.clone()).or_default().push(section_id);
         self.input_sections.insert(section_id, section);
     }
@@ -86,8 +86,10 @@ impl LinkContext {
 
         for symbol in object.symbols {
             let symbol_id = SymbolId::ObjectSymbol(object_id, symbol.index);
-            let section =
-                symbol.flags.is_defined().then(|| InputSectionId(object_id, symbol.section_index));
+            let section = symbol
+                .flags
+                .is_defined()
+                .then_some(InputSectionId(object_id, symbol.section_index));
             let mut symbol: Symbol = symbol.into();
             symbol.section = section;
             context_object.symbols.push(symbol_id);
@@ -129,8 +131,7 @@ impl LinkContext {
                     },
                 )
             })
-            .map(|(id, symbol)| self.add_symbol(id, symbol))
-            .collect::<Result<_, _>>()
+            .try_for_each(|(id, symbol)| self.add_symbol(id, symbol))
     }
 
     pub(crate) fn section_mut(&mut self, section_id: InputSectionId) -> &mut InputSection {
@@ -147,6 +148,7 @@ impl LinkContext {
         self.symbols.get(symbol_id).expect("invalid SymbolId for current context")
     }
 
+    // TODO: simplify this
     fn resolve_duplicates<'a>(
         first: &'a Symbol,
         second: &'a Symbol,
@@ -159,7 +161,7 @@ impl LinkContext {
 
             assert!(
                 map.insert(
-                    SymbolDefFlags::COMMON | SymbolDefFlags::COMMON,
+                    SymbolDefFlags::COMMON,
                     LinkContext::resolve_two_commons as ResolutionFn,
                 )
                 .is_none()
@@ -183,7 +185,7 @@ impl LinkContext {
 
             assert!(
                 map.insert(
-                    SymbolDefFlags::UNDEFINED | SymbolDefFlags::UNDEFINED,
+                    SymbolDefFlags::UNDEFINED,
                     LinkContext::resolve_two_undefined as ResolutionFn,
                 )
                 .is_none()
@@ -191,7 +193,7 @@ impl LinkContext {
 
             assert!(
                 map.insert(
-                    SymbolDefFlags::DEFINED | SymbolDefFlags::DEFINED,
+                    SymbolDefFlags::DEFINED,
                     LinkContext::resolve_two_defined as ResolutionFn,
                 )
                 .is_none()
@@ -208,7 +210,7 @@ impl LinkContext {
             map
         });
 
-        let combined = (&first).flags | (&second).flags;
+        let combined = first.flags | second.flags;
         let resolver = VTABLE.get(&combined).expect("BUG: resolver undefined");
 
         resolver(first, second)

@@ -72,7 +72,7 @@ pub(crate) fn parse_source(source: &str) -> Result<Script, ScriptError> {
 impl<'a> Parser<'a> {
     fn from_source(source: &'a str) -> Self {
         let mut parser = Parser {
-            lexer: Lexer::from_source(&source),
+            lexer: Lexer::from_source(source),
             script: Script::empty(),
             current_token: None,
             func_vtable: OnceLock::new(),
@@ -109,8 +109,7 @@ impl<'a> Parser<'a> {
         if self.current_token.is_none() {
             let _ = self.advance();
         }
-        return (*self.current_token.as_ref().unwrap())
-            .map_err(|e| ScriptError::from_lexer(e, &self.lexer));
+        (*self.current_token.as_ref().unwrap()).map_err(|e| ScriptError::from_lexer(e, &self.lexer))
     }
 
     fn parse_entry(&mut self) -> Result<(), ScriptError> {
@@ -176,7 +175,7 @@ impl<'a> Parser<'a> {
             return Err(invalid_err);
         }
 
-        let name_token = args.get(0).unwrap();
+        let name_token = args.first().unwrap();
         let addr_token = args.get(1).unwrap();
         if name_token.token_type != TokenType::String {
             return Err(invalid_err);
@@ -209,7 +208,7 @@ impl<'a> Parser<'a> {
             return Err(invalid_err);
         }
 
-        let addr = args.get(0).unwrap();
+        let addr = args.first().unwrap();
         let Location::Literal(alignment) =
             self.try_parse_numerical_token(addr)?.ok_or(invalid_err)?
         else {
@@ -389,7 +388,7 @@ impl<'a> Parser<'a> {
                 expect_token!(self, TokenType::RightParen, ")");
             }
             TokenType::Identifier => {
-                output_arch.push_str(&format!("{}", token.slice));
+                output_arch.push_str(token.slice);
                 let arch_remainder = expect_token!(
                     self,
                     TokenType::Colon | TokenType::RightParen,
