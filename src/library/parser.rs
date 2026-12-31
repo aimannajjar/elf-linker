@@ -1,7 +1,6 @@
 #![allow(dead_code)] // WIP
 
-use std::io::Read;
-use std::{fs::File, io::BufReader};
+use std::io::BufRead;
 
 use indexmap::IndexMap;
 
@@ -12,15 +11,15 @@ use crate::library::error::LibraryError;
 /// OpenLibraryFile to obtain a concrete Library instance
 /// LibraryParser is intended to be short-lived, it borrows the buffer, parses symbol index
 /// and consumes it self to free the reference
-pub(crate) struct LibraryParser<'a> {
-    pub(crate) reader: &'a mut BufReader<File>,
+pub(crate) struct LibraryParser<'a, R> {
+    pub(crate) reader: &'a mut R,
 }
 
 // --------------- LibraryParser Impl --------------------
-impl<'a> LibraryParser<'a> {
+impl<'a, R: BufRead> LibraryParser<'a, R> {
     const MAGIC: [u8; 8] = *b"!<arch>\n";
 
-    pub(crate) fn from_reader(reader: &'a mut BufReader<File>) -> Self {
+    pub(crate) fn from_reader(reader: &'a mut R) -> Self {
         LibraryParser { reader }
     }
 
@@ -35,7 +34,7 @@ impl<'a> LibraryParser<'a> {
         Ok(())
     }
 
-    pub(crate) fn read_archive_map(self) -> Result<IndexMap<String, Vec<usize>>, LibraryError> {
+    pub(crate) fn read_archive_map(self) -> Result<IndexMap<String, Vec<u64>>, LibraryError> {
         let hdr = MemberHeader::from_reader(self.reader)?;
         log::debug!("Reading symbol index whose size is {} bytes", hdr.size()?);
         match hdr.name()? {

@@ -1,6 +1,7 @@
 use std::{
-    fs::File,
+    fs::OpenOptions,
     io::{self, BufWriter, Seek, SeekFrom, Write},
+    os::unix::fs::OpenOptionsExt,
     path::PathBuf,
 };
 
@@ -33,7 +34,9 @@ impl Executable {
         path: PathBuf,
         context: &mut LinkContext,
     ) -> Result<(), ExecutableError> {
-        let mut file = BufWriter::new(File::create(path)?);
+        let mut file = BufWriter::new(
+            OpenOptions::new().create(true).write(true).truncate(true).mode(0o755).open(path)?,
+        );
 
         // Resolve entry symbol
         let entry_ident = context.entry.as_ref().ok_or(ExecutableError::EntryNotSet)?;

@@ -49,7 +49,7 @@ impl Segment {
                 let symbol = context
                     .symbols
                     .get_mut(symbol_id)
-                    .expect("BUG: unexpected collection mutation");
+                    .unwrap_or_else(|| panic!("BUG: did not find symbol_id: {:?}", symbol_id));
 
                 log::debug!(
                     "resolved symbol {:?} value from {} to {}",

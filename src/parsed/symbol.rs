@@ -14,11 +14,15 @@ pub(crate) struct ParsedSymbol {
     pub(crate) size: u64,
     pub(crate) section_index: u16,
     pub(crate) symbol_type: SymbolType,
-    pub(crate) flags: SymbolDefFlags,
+    pub(crate) definition: SymbolDefinition,
+    pub(crate) binding: SymbolBinding,
 }
 
 #[derive(Debug, Default, Hash, Eq, PartialEq, Clone, Copy)]
-pub(crate) struct SymbolDefFlags(u32);
+pub(crate) struct SymbolDefinition(u32);
+
+#[derive(Debug, Default, Hash, Eq, PartialEq, Clone, Copy)]
+pub(crate) struct SymbolBinding(pub(crate) u32);
 
 #[derive(Debug, Default, Hash, Eq, PartialEq, Clone, Copy)]
 pub(crate) enum SymbolType {
@@ -33,18 +37,17 @@ pub(crate) enum SymbolType {
 
 impl ParsedSymbol {
     pub(crate) fn in_special_section(&self) -> bool {
-        self.flags != SymbolDefFlags::DEFINED
+        self.definition != SymbolDefinition::DEFINED
     }
 }
 
-// ------------------- SymbolFlags Impl --------------------
-
-impl SymbolDefFlags {
-    pub(crate) const DEFINED: SymbolDefFlags = Self(1);
-    pub(crate) const UNDEFINED: SymbolDefFlags = Self(1 << 1);
-    pub(crate) const COMMON: SymbolDefFlags = Self(1 << 2);
-    pub(crate) const ABSOLUTE: SymbolDefFlags = Self(1 << 3);
-    pub(crate) const OTHER_SPECIAL: SymbolDefFlags = Self(1 << 4);
+// ------------------- SymbolDefintion Impl --------------------
+impl SymbolDefinition {
+    pub(crate) const DEFINED: SymbolDefinition = Self(1);
+    pub(crate) const UNDEFINED: SymbolDefinition = Self(1 << 1);
+    pub(crate) const COMMON: SymbolDefinition = Self(1 << 2);
+    pub(crate) const ABSOLUTE: SymbolDefinition = Self(1 << 3);
+    pub(crate) const OTHER_SPECIAL: SymbolDefinition = Self(1 << 4);
 
     pub(crate) fn is_defined(&self) -> bool {
         self.contains(Self::DEFINED)
@@ -58,18 +61,18 @@ impl SymbolDefFlags {
         self.contains(Self::COMMON)
     }
 
-    pub(crate) fn contains(&self, flags: SymbolDefFlags) -> bool {
+    pub(crate) fn contains(&self, flags: SymbolDefinition) -> bool {
         self.0 & flags.0 != 0
     }
 }
 
-impl BitOrAssign for SymbolDefFlags {
+impl BitOrAssign for SymbolDefinition {
     fn bitor_assign(&mut self, rhs: Self) {
         self.0 |= rhs.0;
     }
 }
 
-impl BitOr for SymbolDefFlags {
+impl BitOr for SymbolDefinition {
     type Output = Self;
 
     fn bitor(self, rhs: Self) -> Self::Output {
@@ -77,7 +80,7 @@ impl BitOr for SymbolDefFlags {
     }
 }
 
-impl Display for SymbolDefFlags {
+impl Display for SymbolDefinition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let out = match *self {
             Self::DEFINED => "DEF",
@@ -85,8 +88,60 @@ impl Display for SymbolDefFlags {
             Self::COMMON => "COM",
             Self::ABSOLUTE => "ABS",
             Self::OTHER_SPECIAL => &format!("Other ({})", self.0),
-            _ => panic!("BUG: malformed symbol flags"),
+            _ => panic!("BUG: malformed symbol definition"),
         };
         write!(f, "{}", out)
     }
 }
+
+// ------------- SymbolBinding Impl -------------
+impl SymbolBinding {
+    pub(crate) const LOCAL: SymbolBinding = Self(1);
+    pub(crate) const GLOBAL: SymbolBinding = Self(1 << 1);
+    pub(crate) const WEAK: SymbolBinding = Self(1 << 2);
+    pub(crate) const OTHER: SymbolBinding = Self(1 << 3);
+
+    pub(crate) fn is_local(&self) -> bool {
+        self.contains(Self::LOCAL)
+    }
+
+    pub(crate) fn is_global(&self) -> bool {
+        self.contains(Self::GLOBAL)
+    }
+
+    pub(crate) fn is_weak(&self) -> bool {
+        self.contains(Self::WEAK)
+    }
+
+    pub(crate) fn contains(&self, flags: SymbolBinding) -> bool {
+        self.0 & flags.0 != 0
+    }
+}
+
+impl BitOrAssign for SymbolBinding {
+    fn bitor_assign(&mut self, rhs: Self) {
+        self.0 |= rhs.0;
+    }
+}
+
+impl BitOr for SymbolBinding {
+    type Output = Self;
+
+    fn bitor(self, rhs: Self) -> Self::Output {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl Display for SymbolBinding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let out = match *self {
+            Self::LOCAL => "LOCAL",
+            Self::GLOBAL => "GLOBAL",
+            Self::WEAK => "WEAK",
+            Self::OTHER => &format!("Other ({})", self.0),
+            _ => panic!("BUG: malformed symbol binding"),
+        };
+        write!(f, "{}", out)
+    }
+}
+

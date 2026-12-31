@@ -17,7 +17,7 @@ use crate::{
         input::ParsedSymbol,
         relocation::{ParsedRelocation, RelocationType},
         section::{ParsedInputSection, SectionFlags, SectionType},
-        symbol::{SymbolDefFlags, SymbolType},
+        symbol::{SymbolBinding, SymbolDefinition, SymbolType},
     },
     utils::Endianness,
 };
@@ -160,11 +160,13 @@ impl<'a, R: BufRead + Seek> ElfObjectParser<'a, R> {
                     ElfRela::R_X86_64_PC32 => RelocationType::Relative32,
                     ElfRela::R_X86_64_PLT32 => RelocationType::ProcedureRelatve32,
                     _ => {
-                        panic!(
+                        // TODO: change to panic
+                        log::warn!(
                             "unsupported relocation type: {} for symbol_index: {}",
                             rel.rel_type(),
                             rel.sym_index()
                         );
+                        RelocationType::None
                     }
                 },
             };
@@ -223,17 +225,24 @@ impl<'a, R: BufRead + Seek> ElfObjectParser<'a, R> {
             t => SymbolType::Other(t),
         };
 
-        let flags = match symbol.sh_index() {
-            elf::abi::SHN_ABS => SymbolDefFlags::ABSOLUTE,
-            elf::abi::SHN_UNDEF => SymbolDefFlags::UNDEFINED,
-            elf::abi::SHN_COMMON => SymbolDefFlags::COMMON,
+        let kind = match symbol.sh_index() {
+            elf::abi::SHN_ABS => SymbolDefinition::ABSOLUTE,
+            elf::abi::SHN_UNDEF => SymbolDefinition::UNDEFINED,
+            elf::abi::SHN_COMMON => SymbolDefinition::COMMON,
             other => {
                 if (other & 0x0f) >> 2 == 0xff {
-                    SymbolDefFlags::OTHER_SPECIAL
+                    SymbolDefinition::OTHER_SPECIAL
                 } else {
-                    SymbolDefFlags::DEFINED
+                    SymbolDefinition::DEFINED
                 }
             }
+        };
+
+        let binding = match symbol.symbol_binding() {
+            elf::abi::STB_LOCAL => SymbolBinding::LOCAL,
+            elf::abi::STB_GLOBAL => SymbolBinding::GLOBAL,
+            elf::abi::STB_WEAK => SymbolBinding::WEAK,
+            b => SymbolBinding(b.into()),
         };
 
         let section_index = symbol.sh_index();
@@ -246,7 +255,8 @@ impl<'a, R: BufRead + Seek> ElfObjectParser<'a, R> {
             alignment: 0,
             size: 0,
             section_index,
-            flags,
+            binding,
+            definition: kind,
         }))
     }
 

@@ -3,8 +3,7 @@
 
 use std::{
     ffi::{CStr, FromBytesUntilNulError},
-    fs::File,
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufRead, Read},
     num::ParseIntError,
     str::Utf8Error,
 };
@@ -51,7 +50,7 @@ pub(crate) enum ArchiveError {
 }
 
 impl MemberHeader {
-    pub(crate) fn from_reader(reader: &mut BufReader<File>) -> Result<Self, ArchiveError> {
+    pub(crate) fn from_reader(reader: &mut impl Read) -> Result<Self, ArchiveError> {
         let mut buf = [0u8; size_of::<MemberHeader>()];
         reader.read_exact(&mut buf)?;
 
@@ -78,9 +77,9 @@ impl MemberHeader {
 }
 
 pub(crate) fn parse_archive_map(
-    reader: &mut BufReader<File>,
+    reader: &mut impl BufRead,
     size: usize,
-) -> Result<IndexMap<String, Vec<usize>>, ArchiveError> {
+) -> Result<IndexMap<String, Vec<u64>>, ArchiveError> {
     let mut map = IndexMap::new();
     let mut buf = reader.take(size as u64);
     // n_symbols
@@ -104,9 +103,9 @@ pub(crate) fn parse_archive_map(
         buf.read_until(b'\0', &mut sbuf)?;
 
         let symbol = CStr::from_bytes_until_nul(&sbuf)?.to_str()?;
-        let providers: &mut Vec<usize> = map.entry(symbol.to_string()).or_default();
-        log::debug!("found symbol '{}'", symbol);
-        providers.push(*offsets.get(i as usize).ok_or(ArchiveError::InvalidSymbolTable)? as usize);
+        let providers: &mut Vec<u64> = map.entry(symbol.to_string()).or_default();
+        log::trace!("found symbol '{}'", symbol);
+        providers.push(*offsets.get(i as usize).ok_or(ArchiveError::InvalidSymbolTable)? as u64);
     }
 
     Ok(map)

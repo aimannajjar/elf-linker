@@ -33,7 +33,7 @@ impl fmt::Display for Relocation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{:6} {:08X} {:<15} {:6}",
+            "{:6} {:08X} {:<25} {:6}",
             self.section_index,
             self.offset,
             format!("{:?}", self.relocation_type),

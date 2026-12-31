@@ -1,5 +1,4 @@
 void _start() {
-
   char* hello = "Hello World\n";
   __asm__ volatile("syscall"
                    :

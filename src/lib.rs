@@ -18,6 +18,7 @@ use anyhow::Result;
 
 use crate::context::LinkContext;
 use crate::executable::Executable;
+use crate::library::Library;
 use crate::parsed::ParsedInputObject;
 use crate::parsed::error::ParseObjectError;
 
@@ -87,10 +88,19 @@ impl Linker {
         // Parse linker script
         let script = script::parser::parse_source(&self.script_source)?;
 
-        // Load input objects in context
+        // Load input objects and libraries in context
         self.load_objects()?;
 
-        // Run script
+        // Load libraries
+        let libraries = self.library_paths.iter().map(|path| {
+            Library::from_reader(BufReader::new(File::open(path)?))
+        }).collect::<Result<Vec<_>,_>>()?;
+
+
+        // Pull objects we need from libraries
+        self.context.add_libraries(libraries)?;
+
+        // Run linker script
         let mut layout = script.build_layout(&self.context)?;
 
         // resolve segments offsets, their sections and symbols

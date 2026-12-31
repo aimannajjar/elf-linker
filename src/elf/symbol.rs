@@ -74,8 +74,7 @@ impl ElfSymbol {
         self.entry.st_info & 0x0f
     }
 
-    #[allow(dead_code)] /* TODO: honor symbol bindings */
-    pub(crate) fn binding(&self) -> u8 {
+    pub(crate) fn symbol_binding(&self) -> u8 {
         self.entry.st_info >> 4
     }
 }

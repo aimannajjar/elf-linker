@@ -1,6 +1,6 @@
 use crate::{
     context::{InputObjectId, InputSectionId},
-    parsed::symbol::{ParsedSymbol, SymbolDefFlags, SymbolType},
+    parsed::symbol::{ParsedSymbol, SymbolBinding, SymbolDefinition, SymbolType},
 };
 
 #[derive(Debug, Hash, Eq, PartialEq, Clone, Copy)]
@@ -16,21 +16,34 @@ pub(crate) struct Symbol {
     pub(crate) _alignment: u64, /* TODO: enforce alignment requirement */
     pub(crate) size: u64,
     pub(crate) symbol_type: SymbolType,
-    pub(crate) flags: SymbolDefFlags,
+    pub(crate) definition: SymbolDefinition,
+    pub(crate) binding: SymbolBinding,
     pub(crate) section: Option<InputSectionId>,
 }
 
 impl Symbol {
     pub(crate) fn is_defined(&self) -> bool {
-        self.flags.is_defined()
+        self.definition.is_defined()
     }
 
     pub(crate) fn is_undefined(&self) -> bool {
-        self.flags.is_undefined()
+        self.definition.is_undefined()
     }
 
     pub(crate) fn is_common(&self) -> bool {
-        self.flags.is_common()
+        self.definition.is_common()
+    }
+
+    pub(crate) fn is_local(&self) -> bool {
+        self.binding.is_local()
+    }
+
+    pub(crate) fn is_global(&self) -> bool {
+        self.binding.is_global()
+    }
+
+    pub(crate) fn is_weak(&self) -> bool {
+        self.binding.is_weak()
     }
 
     pub(crate) fn display_header() -> String {
@@ -46,7 +59,8 @@ impl From<ParsedSymbol> for Symbol {
             _alignment: value.alignment,
             size: value.size,
             symbol_type: value.symbol_type,
-            flags: value.flags,
+            definition: value.definition,
+            binding: value.binding,
             section: None,
         }
     }
